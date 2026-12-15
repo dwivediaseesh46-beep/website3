@@ -1,0 +1,868 @@
+<!DOCTYPE html><html lang="en" class="scroll-smooth"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SAVIOR — AI-Enabled Biometric &amp; Workforce Intelligence | STJ Electronics</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config" data-stitch-original-src="166a338380cb85af===../../tailwind.config.js">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#005454',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#0D6E6E',
+        'on-primary-container': '#FFFFFF',
+        'secondary': '#476363',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#CAE9E8',
+        'on-secondary-container': '#183535',
+        'tertiary': '#743C00',
+        'on-tertiary': '#FFFFFF',
+        'tertiary-container': '#975000',
+        'on-tertiary-container': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'background': '#F7FAF9',
+        'on-background': '#181C1C',
+        'surface': '#F7FAF9',
+        'surface-dim': '#D7DBDA',
+        'surface-bright': '#FFFFFF',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F1F4F3',
+        'surface-container': '#EBEEEE',
+        'surface-container-high': '#E6E9E8',
+        'surface-container-highest': '#E0E3E2',
+        'on-surface': '#181C1C',
+        'surface-variant': '#DAE5E4',
+        'on-surface-variant': '#3E4948',
+        'outline': '#6B7575',
+        'outline-variant': '#BEC9C8',
+        'inverse-surface': '#2D3131',
+        'inverse-on-surface': '#EEF1F0',
+        'inverse-primary': '#84D4D3',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '64px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Space Grotesk"', 'sans-serif'],
+        'headline': ['"Space Grotesk"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Space Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['52px', { lineHeight: '58px', letterSpacing: '-1.2px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.6px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '42px', letterSpacing: '-0.8px', fontWeight: '700' }],
+        'headline-lg-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.4px', fontWeight: '700' }],
+        'headline-md': ['24px', { lineHeight: '30px', letterSpacing: '-0.3px', fontWeight: '600' }],
+        'headline-sm': ['20px', { lineHeight: '26px', letterSpacing: '-0.2px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '22px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '600' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.3px', fontWeight: '600' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.4px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+        'surface-exit': '150ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&amp;family=Instrument+Sans:wght@400;500;600&amp;family=Space+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block;
+      width: 1em;
+      height: 1em;
+      line-height: 1 !important;
+      box-sizing: content-box;
+      overflow: hidden;
+      white-space: nowrap;
+      direction: ltr;
+      vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-surface text-on-surface font-body antialiased">
+  <div class="min-h-screen flex flex-col pb-24">
+
+    <!-- Top Navigation -->
+    <header class="sticky top-0 z-30 bg-surface-container-lowest border-b border-outline-variant">
+      <div class="max-w-7xl mx-auto px-page-margin py-gutter-md flex items-center justify-between gap-gutter-lg">
+        <a href="#top" class="flex items-center gap-gutter-sm shrink-0">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded bg-primary text-on-primary">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">fingerprint</span>
+          </span>
+          <div class="flex flex-col">
+            <span class="font-headline text-title-lg text-on-surface leading-none" data-design-text-token="title-lg">SAVIOR</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant" data-design-text-token="mono-sm">STJ ELECTRONICS • 40+ YRS</span>
+          </div>
+        </a>
+
+        <nav aria-label="Primary navigation" class="hidden lg:flex items-center gap-gutter-lg">
+          <a href="#suite" class="font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Hardware &amp; Software</a>
+          <a href="#solutions-band" class="font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">Industry Verticals</a>
+          <a href="#ai-copilot-section" class="font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">SAVIOR AI</a>
+          <a href="#crm-enquiry" class="font-label text-label-lg text-on-surface-variant hover:text-primary transition-colors duration-state-change ease-state-change" data-design-text-token="label-lg">CRM Enquiry</a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm shrink-0">
+          <button type="button" onclick="openAiDrawer(&#39;all-in-one&#39;)" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="hidden sm:inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-2.5 rounded bg-surface-container-lowest text-primary border border-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-secondary-container hover:text-on-secondary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">smart_toy</span>
+            <span data-design-text-token="label-lg">Ask SAVIOR AI</span>
+          </button>
+
+          <a href="#crm-enquiry" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-2.5 rounded bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-primary-container focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span data-design-text-token="label-lg">Request Quote</span>
+          </a>
+
+          <button type="button" onclick="document.getElementById(&#39;mobile-nav&#39;).toggleAttribute(&#39;hidden&#39;)" aria-label="Toggle navigation menu" class="lg:hidden inline-flex items-center justify-center w-10 h-10 rounded border border-outline-variant bg-surface-container-low text-on-surface hover:bg-surface-container">
+            <span class="material-symbols-outlined text-title-lg" aria-hidden="true">menu</span>
+          </button>
+        </div>
+      </div>
+
+      <nav id="mobile-nav" hidden aria-label="Mobile navigation" class="lg:hidden border-t border-outline-variant bg-surface-container-low px-page-margin py-gutter-md flex flex-col gap-gutter-sm">
+        <a href="SaviorAiHome.html" class="font-label text-label-lg text-primary py-1" data-design-text-token="label-lg">Home</a>
+        <a href="../about-us/AboutUs.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">About Us &amp; Heritage</a>
+        <a href="../clients-solutions/ClientsSolutions.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Clients &amp; Solutions</a>
+        <a href="../ai-solutions-catalog/AiSolutionsCatalog.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">AI Solutions Catalog</a>
+        <a href="../readers-catalog/ReadersCatalog.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Readers &amp; Hardware</a>
+        <a href="../solutions-case-studies/SolutionsCaseStudies.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Solutions &amp; Use Cases</a>
+        <a href="../amc-support-portal/AmcSupportPortal.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">AMC Support</a>
+        <a href="../careers/Careers.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Careers</a>
+        <a href="../support-sales-desk/SupportSalesDesk.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Support &amp; Sales Desk</a>
+        <a href="../contact-us/ContactUs.html" class="font-label text-label-lg text-on-surface-variant hover:text-primary py-1" data-design-text-token="label-lg">Contact Us</a>
+      </nav>
+    </header>
+
+    <main id="top" class="flex-1">
+
+      <!-- Split Hero + Live AI Copilot Preview -->
+      <section class="max-w-7xl mx-auto px-page-margin py-section">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+
+          <!-- Left Column: Value Prop + Inline AI Copilot Bar -->
+          <div class="lg:col-span-7 flex flex-col gap-gutter-lg">
+            <div class="inline-flex items-center gap-gutter-sm self-start px-gutter-md py-1.5 rounded-full bg-secondary-container text-on-secondary-container">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">verified_user</span>
+              <span class="font-mono text-mono-sm" data-design-text-token="mono-sm">INDIA&#39;S MOST TRUSTED ATTENDANCE &amp; ACCESS PLATFORM</span>
+            </div>
+
+            <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="display-lg" class="font-headline text-display-lg-mobile md:text-display-lg text-on-surface text-balance">
+              Biometric Access &amp; Workforce Intelligence, Now AI-Enabled
+            </h1>
+
+            <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-lg" class="font-body text-body-lg text-on-surface-variant max-w-prose text-pretty">
+              In-house engineered Face Recognition, Smart Card, and Industrial Readers unified with real-time Attendance, Payroll, and Contract Labour Management across 30,000+ installations.
+            </p>
+
+            <!-- Inline Interactive AI Prompt Card -->
+            <div id="ai-copilot-section" class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-md flex flex-col gap-gutter-md">
+              <div class="flex items-center justify-between gap-gutter-sm">
+                <div class="flex items-center gap-gutter-sm">
+                  <span class="inline-flex items-center justify-center w-7 h-7 rounded bg-primary text-on-primary">
+                    <span class="material-symbols-outlined text-title-md" aria-hidden="true">smart_toy</span>
+                  </span>
+                  <span class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">SAVIOR AI Assistant</span>
+                </div>
+                <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">SALES • SPECS • DEMO • AMC</span>
+              </div>
+
+              <form onsubmit="handleHeroAiSubmit(event)" class="flex flex-col sm:flex-row items-stretch sm:items-center gap-gutter-sm">
+                <label class="sr-only" for="hero-ai-input">Ask SAVIOR AI</label>
+                <input id="hero-ai-input" type="text" placeholder="Ask about FT-1xxx face readers, CLMS, demo booking, or AMC..." class="flex-1 rounded border border-outline-variant bg-surface-container-low px-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+                <button type="submit" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-2.5 rounded bg-tertiary text-on-tertiary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-tertiary-container shrink-0">
+                  <span class="material-symbols-outlined text-title-md" aria-hidden="true">auto_awesome</span>
+                  <span data-design-text-token="label-lg">Ask AI</span>
+                </button>
+              </form>
+
+              <div class="flex flex-wrap items-center gap-gutter-sm">
+                <button type="button" onclick="quickAskAi(&#39;Recommend readers for a 500-worker factory&#39;)" class="px-gutter-md py-1.5 rounded-full bg-surface-container-low hover:bg-secondary-container text-on-surface-variant hover:text-on-secondary-container font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Recommend readers for 500 workers</span>
+                </button>
+                <button type="button" onclick="quickAskAi(&#39;Book a live demo for Time Office &amp; Payroll&#39;)" class="px-gutter-md py-1.5 rounded-full bg-surface-container-low hover:bg-secondary-container text-on-surface-variant hover:text-on-secondary-container font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">Book Payroll &amp; Time Office demo</span>
+                </button>
+                <button type="button" onclick="quickAskAi(&#39;Check AMC coverage &amp; 8705-GPRS specs&#39;)" class="px-gutter-md py-1.5 rounded-full bg-surface-container-low hover:bg-secondary-container text-on-surface-variant hover:text-on-secondary-container font-label text-label-md transition-colors duration-state-change ease-state-change">
+                  <span data-design-text-token="label-md">AMC &amp; 8705-GPRS specs</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-gutter-md">
+              <a href="#crm-enquiry" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-primary-container">
+                <span data-design-text-token="label-lg">Open Full CRM Enquiry</span>
+              </a>
+              <a href="#suite" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-3 rounded bg-surface-container-lowest text-primary border border-outline-variant font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-secondary-container hover:text-on-secondary-container">
+                <span data-design-text-token="label-lg">Explore Hardware &amp; Software</span>
+              </a>
+            </div>
+          </div>
+
+          <!-- Right Column: Studio Hardware Visual + Live AI Match Summary -->
+          <div class="lg:col-span-5 flex flex-col gap-gutter-md">
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDVugtYZu3xrbfkcPj62KiUU_Zx0hAOjuUzlB9LWgEBJvR7HwyIE7sP6nYphmi2RWAlRUcsRtmYqPolypv-HbZfPejc448f6PUKGNZ-nSu_3rx_3G8g6DBQDFbFsC83HgbMFjPAWz6ii97N4Yc9zF7Kuw_NVwqwn8Z2BPaZqSbB8Aaa2JycjltAsgT1E_AhjRjkkKhJjH1bp5uuVpH7Zl34_gELtniA-tmAw9pe6ACjfY3BKvhoHFRQlF5bpGI6UId_0Q" alt="SAVIOR enterprise facial recognition and smart card biometric access terminal mounted in a modern corporate lobby" class="w-full aspect-[4/3] object-cover rounded-md" data-stitch-original-src="f15110c827490bd8===../../images/hero_biometric_terminal.jpg">
+              <div class="flex items-start justify-between gap-gutter-md pt-gutter-xs">
+                <div class="flex flex-col gap-1">
+                  <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">READER-DRIVEN ARCHITECTURE</span>
+                  <h2 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">End-to-End Hardware &amp; Cloud Sync</h2>
+                  <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">In-house design, manufacturing, installation, and direct engineer AMC across India.</p>
+                </div>
+                <button type="button" onclick="quickAskAi(&#39;Tell me about SAVIOR end-to-end hardware and software&#39;)" class="shrink-0 inline-flex items-center justify-center w-10 h-10 rounded bg-secondary-container text-on-secondary-container hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change" aria-label="Ask AI about SAVIOR architecture">
+                  <span class="material-symbols-outlined text-title-lg" aria-hidden="true">chat</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- Enterprise Scale & Trust Strip -->
+      <section class="bg-surface-container-low border-y border-outline-variant">
+        <div class="max-w-7xl mx-auto px-page-margin py-gutter-xl grid grid-cols-2 lg:grid-cols-4 gap-gutter-lg">
+          <div class="flex flex-col gap-1">
+            <span class="font-headline text-headline-lg-mobile md:text-headline-lg text-primary tabular-nums" data-design-text-token="headline-lg">40+ Years</span>
+            <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Indigenous R&amp;D &amp; manufacturing</span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-headline text-headline-lg-mobile md:text-headline-lg text-primary tabular-nums" data-design-text-token="headline-lg">15,000+</span>
+            <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Active enterprise AMC customers</span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-headline text-headline-lg-mobile md:text-headline-lg text-primary tabular-nums" data-design-text-token="headline-lg">30,000+</span>
+            <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Multi-location site installations</span>
+          </div>
+          <div class="flex flex-col gap-1">
+            <span class="font-headline text-headline-lg-mobile md:text-headline-lg text-primary tabular-nums" data-design-text-token="headline-lg">50+ Hubs</span>
+            <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Direct SAVIOR field engineers</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Tabbed Hardware, Workforce Software & Industry Solutions Suite -->
+      <section id="suite" class="max-w-7xl mx-auto px-page-margin py-section flex flex-col gap-gutter-xl">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-sm max-w-2xl">
+            <span class="font-mono text-mono-sm text-tertiary" data-design-text-token="mono-sm">ONE-WINDOW ENTERPRISE SUITE</span>
+            <h2 class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance" data-design-text-token="headline-lg">
+              Hardware Readers &amp; Workforce Software Built Together
+            </h2>
+            <p class="font-body text-body-lg text-on-surface-variant text-pretty" data-design-text-token="body-lg">
+              Zero third-party middleware. Every reader syncs directly with SAVIOR Time Office, Contract Labour, and Payroll engines.
+            </p>
+          </div>
+        </div>
+
+        <!-- Tabs Component -->
+        <div data-component-id="tabs-horizontal" data-component-type="tabs" data-component-variant="horizontal" class="flex flex-col gap-gutter-lg">
+          <div role="tablist" aria-label="SAVIOR Suite Categories" class="inline-flex flex-wrap items-center gap-gutter-xs p-1.5 rounded-md bg-surface-container self-start">
+            <button role="tab" id="tab-hardware" aria-selected="true" aria-controls="panel-hardware" tabindex="0" onclick="switchSuiteTab(&#39;hardware&#39;)" class="px-gutter-lg py-2.5 rounded bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Biometric Readers</span>
+            </button>
+            <button role="tab" id="tab-software" aria-selected="false" aria-controls="panel-software" tabindex="-1" onclick="switchSuiteTab(&#39;software&#39;)" class="px-gutter-lg py-2.5 rounded text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Workforce Software</span>
+            </button>
+            <button role="tab" id="tab-verticals" aria-selected="false" aria-controls="panel-verticals" tabindex="-1" onclick="switchSuiteTab(&#39;verticals&#39;)" class="px-gutter-lg py-2.5 rounded text-on-surface-variant hover:text-on-surface font-label text-label-lg transition-colors duration-state-change ease-state-change">
+              <span data-design-text-token="label-lg">Industry Solutions</span>
+            </button>
+          </div>
+
+          <!-- Panel 1: Biometric Readers -->
+          <div role="tabpanel" id="panel-hardware" aria-labelledby="tab-hardware" tabindex="0" class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDy-MizhBdbxKVmg5Oh1QfO1Z4JlpU7PPr2diMZHDYEAByWxzV0XNfKb9A0dfBGjdn6tIjfbPnoeXMC_rnUov3-5YgB7LSNSoL8a6MnHe12x8AXP3JE9B88HHkViO0kGKc2gEENEqdFf_OYj8Dw-m7EqtL_4akYD3mD59G1UcRPP5pd_qatYM8fHmTml-SuQiRRKIjm8JHbmVHVLm3-mCdzt2Q2A8qwfY6gO4aWLf5mycEmVnJX0pHrythfFhdhRw" alt="SAVIOR FT-1xxx Face Recognition and Smart Card Reader" class="w-full aspect-[4/3] object-cover rounded" data-stitch-original-src="bed33155c62253d8===../../images/reader_face_smartcard.jpg">
+              <header class="flex flex-col gap-1">
+                <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">FT-1XXX SERIES</span>
+                <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Face + Smart Card Readers</h3>
+              </header>
+              <div class="flex-1">
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Contactless dual-factor authentication with anti-spoofing liveness detection for high-traffic lobbies and clean rooms.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-outline-variant flex items-center justify-between">
+                <button type="button" onclick="quickAskAi(&#39;Compare FT-1xxx Face + Smart Card reader specs&#39;)" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">Ask AI for Specs</button>
+                <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrBj2Oetwo-Rpj607HXv-STU-YobY-bRcgQs-M6iMp2Q5FNjr2UUpNKszY3TgpGrjcZo_6TSYcsaQBsegDa3xLNQzuMqCzForwWkFQWcNJ_GL47o6R1O2lmlukkPL8uueW3jqecHlonOGVQjOaW4-LECEUs7GmMDqqW0kd4KVb_XrLjJ2tJfe6fVn1M8LUWVNwclsXfcfGV1oHFP_-5dzR9YgB7Gl2o66B-pF5ema55jaSS-SpnMMm4z_ZWD3M8" alt="SAVIOR 8603 and 8705 GPRS Fingerprint and Smart Card Reader" class="w-full aspect-[4/3] object-cover rounded" data-stitch-original-src="644df2bb24676183===../../images/reader_fingerprint.jpg">
+              <header class="flex flex-col gap-1">
+                <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">8603 / 8705-GPRS</span>
+                <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Smart Card + Fingerprint</h3>
+              </header>
+              <div class="flex-1">
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Supports 1:1 Smart Card template matching and 1:N reader-level verification with optional GSM/GPRS SIM connectivity.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-outline-variant flex items-center justify-between">
+                <button type="button" onclick="quickAskAi(&#39;Tell me about 8603 and 8705-GPRS fingerprint readers&#39;)" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">Ask AI for Specs</button>
+                <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+
+            <article data-component-id="card-action" data-component-type="card" data-component-variant="action" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrAdYB0o4K_9eA-ItIGUzFVZLb9zN_kloJWR-f7rceXeHRPnKNdBatVvjqocJLl5xd7xqJrII0Whaxdwe3j_vtXm_WPiOpunh1Gjy-IHl5UDuXuvspwbr2q4WD3fgCiGom06dNLoOuTOX_QTUqscWdtJ-e1z0kdjYyMvPWnLVolE9hmlLw2ReWgIRu3BjgbO-yeHi5vr1x8SnbjwGHMV3SXp5xUyw3fGAnHUPQ6hrYKIPgAMCbIxbiWnTBcBcBiVwLuz" alt="SAVIOR Industrial Biometric Reader and Turnstile Gate" class="w-full aspect-[4/3] object-cover rounded" data-stitch-original-src="314299d2af620ad8===../../images/reader_industrial_gate.jpg">
+              <header class="flex flex-col gap-1">
+                <span class="font-mono text-mono-sm text-tertiary" data-design-text-token="mono-sm">HEAVY DUTY • IP65</span>
+                <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Industrial &amp; Turnstile Readers</h3>
+              </header>
+              <div class="flex-1">
+                <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Ruggedized enclosures built for mines, cement plants, and outdoor gates with ESC/POS canteen slip printing.</p>
+              </div>
+              <footer class="pt-gutter-sm border-t border-outline-variant flex items-center justify-between">
+                <button type="button" onclick="quickAskAi(&#39;Recommend industrial readers for a manufacturing plant&#39;)" class="font-label text-label-md text-primary hover:underline" data-design-text-token="label-md">Ask AI for Specs</button>
+                <span class="material-symbols-outlined text-primary text-title-md" aria-hidden="true">arrow_forward</span>
+              </footer>
+            </article>
+          </div>
+
+          <!-- Panel 2: Workforce Software -->
+          <div role="tabpanel" id="panel-software" aria-labelledby="tab-software" tabindex="0" hidden class="grid grid-cols-1 md:grid-cols-3 gap-gutter-lg items-stretch">
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">schedule</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Time Office Software</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Centralize multi-location shifts, overtime rules, and real-time punch logs into one command view.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">engineering</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Contract Labour Management</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Track contractor headcount, safety gate passes, statutory compliance, and automated bill verification.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">payments</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Automated Payroll</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Calculate monthly salaries directly from verified reader punches with zero manual CSV exports.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">badge</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Visitor Identification Desk</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Fast photo badge issuance, host approvals, and ghost/blacklisted employee detection at gates.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">hub</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Reader &amp; Enrollment Hub</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Enroll fingerprints once and push biometric templates across hundreds of networked readers remotely.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="material-symbols-outlined text-primary text-headline-md" aria-hidden="true">smartphone</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Mobile App &amp; Student Attendance</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Field-force geo-attendance, leave approvals, and campus student monitoring on iOS &amp; Android.</p>
+            </article>
+          </div>
+
+          <!-- Panel 3: Industry Solutions -->
+          <div role="tabpanel" id="panel-verticals" aria-labelledby="tab-verticals" tabindex="0" hidden class="grid grid-cols-1 md:grid-cols-2 gap-gutter-lg items-stretch">
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">AUTOMOTIVE &amp; MANUFACTURING</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">High-Throughput Plant &amp; Shift Control</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Handle 3-shift factory handovers with ruggedized readers, contract labour compliance, and canteen integration.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">MINES, CEMENT &amp; HEAVY INDUSTRY</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Dust-Resistant Remote Site Sync</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">GPRS/GSM-enabled readers keep remote quarries and plants synced with corporate HR in real time.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">TEXTILES, CHEMICALS &amp; PHARMA</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Contactless Clean-Zone Access</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Face + Smart Card verification prevents contamination while enforcing zone-level access permissions.</p>
+            </article>
+            <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="h-full bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">CORPORATES, HOTELS &amp; INSTITUTIONS</span>
+              <h3 class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">Unified Campus &amp; Payroll Suite</h3>
+              <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Combine visitor desk, employee attendance, and automated payroll across multi-city offices.</p>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <!-- Full CRM Enquiry Section -->
+      <section id="crm-enquiry" class="bg-surface-container-low border-t border-outline-variant py-section">
+        <div class="max-w-7xl mx-auto px-page-margin grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-start">
+
+          <!-- Left Column: Direct Engineering & HQ Info -->
+          <div id="solutions-band" class="lg:col-span-5 flex flex-col gap-gutter-lg">
+            <div class="flex flex-col gap-gutter-sm">
+              <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">ENTERPRISE CRM ENQUIRY</span>
+              <h2 class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance" data-design-text-token="headline-lg">
+                Connect Directly with SAVIOR Engineers
+              </h2>
+              <p class="font-body text-body-lg text-on-surface-variant text-pretty" data-design-text-token="body-lg">
+                Submit your site requirements for a tailored hardware + software quote, live demo, or AMC renewal. Zero third-party outsourcing.
+              </p>
+            </div>
+
+            <div class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-md">
+              <div class="flex items-start gap-gutter-md">
+                <span class="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">location_on</span>
+                <div class="flex flex-col gap-1">
+                  <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">STJ Electronics Pvt. Ltd. (HQ)</span>
+                  <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">X-51, Okhla Industrial Area Phase-2, New Delhi - 110020, INDIA</span>
+                </div>
+              </div>
+              <div class="flex items-start gap-gutter-md">
+                <span class="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">call</span>
+                <div class="flex flex-col gap-1">
+                  <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Direct Sales &amp; Support</span>
+                  <span class="font-mono text-mono-md text-on-surface-variant tabular-nums" data-design-text-token="mono-md">+91 11 6564 6000 • +91 11 4981 6000</span>
+                </div>
+              </div>
+              <div class="flex items-start gap-gutter-md">
+                <span class="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">schedule</span>
+                <div class="flex flex-col gap-1">
+                  <span class="font-label text-label-lg text-on-surface" data-design-text-token="label-lg">Business Hours</span>
+                  <span class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">09:00 am – 05:00 pm (Monday to Saturday)</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="bg-secondary-container text-on-secondary-container rounded-md p-gutter-md flex items-center justify-between gap-gutter-md">
+              <div class="flex flex-col gap-1">
+                <span class="font-label text-label-lg" data-design-text-token="label-lg">Not sure which readers fit?</span>
+                <span class="font-body text-body-md" data-design-text-token="body-md">Ask SAVIOR AI to pre-fill this CRM form for you.</span>
+              </div>
+              <button type="button" onclick="openAiDrawer(&#39;recommend&#39;)" class="px-gutter-md py-2 rounded bg-primary text-on-primary font-label text-label-md shrink-0 hover:bg-primary-container transition-colors duration-state-change ease-state-change">
+                <span data-design-text-token="label-md">Auto-Fill with AI</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Right Column: Full CRM Enquiry Form -->
+          <div class="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl">
+            <div id="crm-success-banner" hidden class="mb-gutter-lg p-gutter-md rounded-md bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
+              <div class="flex items-start gap-gutter-sm">
+                <span class="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">check_circle</span>
+                <div class="flex flex-col gap-1">
+                  <span class="font-headline text-title-md" data-design-text-token="title-md">Enquiry Logged in SAVIOR CRM</span>
+                  <span id="crm-ticket-summary" class="font-body text-body-md" data-design-text-token="body-md">Reference #SAV-CRM-2026-4812 assigned to our regional engineering desk.</span>
+                </div>
+              </div>
+              <button type="button" onclick="resetCrmForm()" class="font-label text-label-md text-primary hover:underline shrink-0" data-design-text-token="label-md">New Enquiry</button>
+            </div>
+
+            <form id="crm-form" onsubmit="handleCrmSubmit(event)" class="grid grid-cols-1 sm:grid-cols-2 gap-gutter-md">
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Full Name *</span>
+                <input id="crm-name" required type="text" placeholder="e.g., Rajesh Kulkarni" class="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+
+              <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Work Email *</span>
+                <div class="relative flex items-center">
+                  <span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-title-md" aria-hidden="true">mail</span>
+                  <input id="crm-email" required type="email" inputmode="email" placeholder="hr.lead@enterprise.in" class="w-full rounded border border-outline-variant bg-surface-container-lowest pl-10 pr-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+                </div>
+              </label>
+
+              <label data-component-id="input-field-icon" data-component-type="input-field" data-component-variant="with-icon" class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Phone / WhatsApp *</span>
+                <div class="relative flex items-center">
+                  <span class="material-symbols-outlined absolute left-3 text-on-surface-variant text-title-md" aria-hidden="true">phone</span>
+                  <input id="crm-phone" required type="tel" inputmode="numeric" placeholder="+91 98100 00000" class="w-full rounded border border-outline-variant bg-surface-container-lowest pl-10 pr-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+                </div>
+              </label>
+
+              <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Company &amp; City *</span>
+                <input id="crm-company" required type="text" placeholder="e.g., Apex Auto Components, Pune" class="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Industry Vertical</span>
+                <select id="crm-industry" class="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                  <option value="Automotive &amp; Manufacturing">Automotive &amp; Manufacturing</option>
+                  <option value="Mines, Ores &amp; Cement">Mines, Ores &amp; Cement</option>
+                  <option value="Textiles &amp; Chemicals">Textiles &amp; Chemicals</option>
+                  <option value="Corporate &amp; IT Campus">Corporate &amp; IT Campus</option>
+                  <option value="Institutions &amp; Hospitality">Institutions &amp; Hospitality</option>
+                </select>
+              </label>
+
+              <label class="flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Workforce Size / Sites</span>
+                <select id="crm-headcount" class="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary">
+                  <option value="Under 250 employees (1 site)">Under 250 employees (1 site)</option>
+                  <option value="250 - 1,000 employees">250 – 1,000 employees</option>
+                  <option value="1,000 - 5,000 employees (Multi-site)">1,000 – 5,000 employees (Multi-site)</option>
+                  <option value="5,000+ Enterprise Rollout">5,000+ Enterprise Rollout</option>
+                </select>
+              </label>
+
+              <div class="sm:col-span-2 flex flex-col gap-gutter-sm pt-gutter-xs">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Modules &amp; Hardware Needed</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-gutter-sm">
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="Face + Smart Card Readers" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Face + Smart Card</span>
+                  </label>
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="Fingerprint / GPRS Readers" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Fingerprint / GPRS</span>
+                  </label>
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="Time Office &amp; Payroll" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Time Office &amp; Payroll</span>
+                  </label>
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="Contract Labour (CLMS)" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Contract Labour (CLMS)</span>
+                  </label>
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="Visitor Identification Desk" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">Visitor Desk</span>
+                  </label>
+                  <label class="flex items-center gap-gutter-sm p-gutter-sm rounded border border-outline-variant bg-surface-container-low cursor-pointer">
+                    <input type="checkbox" name="crm-module" value="AMC &amp; Reader Support" class="rounded border-outline text-primary focus:ring-primary">
+                    <span class="font-body text-body-md text-on-surface" data-design-text-token="body-md">AMC &amp; Support</span>
+                  </label>
+                </div>
+              </div>
+
+              <label class="sm:col-span-2 flex flex-col gap-1.5">
+                <span class="font-label text-label-md text-on-surface" data-design-text-token="label-md">Project Notes &amp; Site Requirements</span>
+                <textarea id="crm-notes" rows="3" placeholder="Tell us about number of gates, shift patterns, ERP/payroll integration, or existing SAVIOR reader models..." class="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"></textarea>
+              </label>
+
+              <div class="sm:col-span-2 flex flex-wrap items-center justify-between gap-gutter-md pt-gutter-sm">
+                <span class="font-body text-label-sm text-on-surface-variant" data-design-text-token="label-sm">Response within 4 business hours from your nearest SAVIOR hub.</span>
+                <button type="submit" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-xl py-3 rounded bg-primary text-on-primary font-label text-label-lg transition-colors duration-state-change ease-state-change hover:bg-primary-container">
+                  <span data-design-text-token="label-lg">Submit CRM Enquiry</span>
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </section>
+
+      <!-- Company Heritage, Milestones & Triple-ISO Certifications (from saviorstj.in) -->
+      <section class="max-w-7xl mx-auto px-page-margin py-section flex flex-col gap-gutter-xl">
+        <div class="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
+          <div class="flex flex-col gap-gutter-sm max-w-2xl">
+            <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">ESTABLISHED 1984 • TRIPLE ISO &amp; CRISIL RATED</span>
+            <h2 class="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance" data-design-text-token="headline-lg">
+              Four Decades of Indigenous Engineering &amp; Quality
+            </h2>
+            <p class="font-body text-body-lg text-on-surface-variant text-pretty" data-design-text-token="body-lg">
+              The only company in our vertical holding ISO 9001:2015 (Quality), ISO 20000:2011 (IT Service), and ISO 27001:2013 (Information Security), consistently rated by CRISIL since 2005.
+            </p>
+          </div>
+          <a href="../solutions-case-studies/SolutionsCaseStudies.html" class="font-label text-label-lg text-primary hover:underline shrink-0" data-design-text-token="label-lg">View Customer Case Studies →</a>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter-md items-stretch">
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-md text-primary tabular-nums" data-design-text-token="mono-md">1984 – 1994</span>
+            <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">STJ &amp; SAVIOR Launch</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Founded in 1984, incorporated as STJ Electronics Pvt. Ltd. in 1991, and launched SAVIOR attendance readers in 1994.</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-md text-primary tabular-nums" data-design-text-token="mono-md">2002 – 2006</span>
+            <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Biometrics &amp; Railways AFC</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Pioneered contactless Smart Card, Biometric Readers, and Automatic Fare Collection (AFC) for Indian Railways.</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-md text-primary tabular-nums" data-design-text-token="mono-md">2012 – 2017</span>
+            <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">50+ Hubs &amp; Triple ISO</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Expanded in-house engineers to 50+ PAN-India hubs, 1,300+ MNC rollouts, and integrated ISO 9001/20000/27001.</p>
+          </article>
+          <article class="bg-surface-container-lowest border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-xs">
+            <span class="font-mono text-mono-md text-tertiary" data-design-text-token="mono-md">DOWNLOADS &amp; SPECS</span>
+            <h3 class="font-headline text-title-md text-on-surface" data-design-text-token="title-md">Technical Datasheets</h3>
+            <p class="font-body text-body-md text-on-surface-variant" data-design-text-token="body-md">Access product presentations, FT-1xxx &amp; 8705-GPRS technical sheets, and deployment videos via SAVIOR AI.</p>
+          </article>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Footer -->
+    <footer class="bg-inverse-surface text-inverse-on-surface">
+      <div class="max-w-7xl mx-auto px-page-margin py-gutter-xl grid grid-cols-1 md:grid-cols-4 gap-gutter-xl">
+        <div class="flex flex-col gap-gutter-sm">
+          <span class="font-headline text-title-lg" data-design-text-token="title-lg">SAVIOR • STJ Electronics</span>
+          <p class="font-body text-body-md opacity-80" data-design-text-token="body-md">Indigenous biometric hardware and workforce intelligence trusted across 30,000+ Indian sites.</p>
+          <div class="flex flex-wrap items-center gap-gutter-sm pt-gutter-xs" aria-label="Social and messaging channels">
+            <a href="https://wa.me/911165646000" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest text-on-surface font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">chat</span>
+              <span data-design-text-token="label-sm">WhatsApp</span>
+            </a>
+            <a href="https://t.me/saviorstj" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest text-on-surface font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+              <span data-design-text-token="label-sm">Telegram</span>
+            </a>
+            <a href="https://www.facebook.com/saviorstj" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest text-on-surface font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">public</span>
+              <span data-design-text-token="label-sm">Facebook</span>
+            </a>
+            <a href="https://www.youtube.com/@saviorstj" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-surface-container-highest text-on-surface font-label text-label-sm hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">smart_display</span>
+              <span data-design-text-token="label-sm">YouTube</span>
+            </a>
+          </div>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Readers</span>
+          <a href="../readers-catalog/ReadersCatalog.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Face + Smart Card</a>
+          <a href="../readers-catalog/ReadersCatalog.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Fingerprint Readers</a>
+          <a href="../readers-catalog/ReadersCatalog.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Industrial &amp; Turnstile</a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Company &amp; Suite</span>
+          <a href="../about-us/AboutUs.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">About Us &amp; Heritage</a>
+          <a href="../clients-solutions/ClientsSolutions.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Clients &amp; Solutions</a>
+          <a href="../ai-solutions-catalog/AiSolutionsCatalog.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">AI Solutions Catalog</a>
+          <a href="../solutions-case-studies/SolutionsCaseStudies.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Case Studies</a>
+          <a href="../careers/Careers.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Careers</a>
+        </div>
+        <div class="flex flex-col gap-gutter-xs">
+          <span class="font-label text-label-lg" data-design-text-token="label-lg">Support &amp; Enquiries</span>
+          <a href="../support-sales-desk/SupportSalesDesk.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">Support &amp; Sales Desk</a>
+          <a href="../amc-support-portal/AmcSupportPortal.html" class="font-body text-body-md opacity-80 hover:opacity-100" data-design-text-token="body-md">AMC Support Portal</a>
+          <span class="font-mono text-mono-sm opacity-80" data-design-text-token="mono-sm">support@saviorstj.com</span>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+
+  <!-- Floating SAVIOR AI Chatbot Launcher -->
+  <button id="ai-fab" type="button" onclick="openAiDrawer(&#39;all-in-one&#39;)" aria-label="Open SAVIOR AI Assistant" class="fixed bottom-6 right-6 z-40 inline-flex items-center gap-gutter-sm px-gutter-lg py-3.5 rounded-full bg-primary text-on-primary shadow-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+    <span class="material-symbols-outlined text-title-lg" aria-hidden="true">smart_toy</span>
+    <span class="font-label text-label-lg" data-design-text-token="label-lg">SAVIOR AI Copilot</span>
+  </button>
+
+  <!-- Interactive SAVIOR AI Chatbot Drawer -->
+  <aside id="ai-drawer" hidden role="dialog" aria-label="SAVIOR AI Copilot" class="fixed bottom-6 right-6 z-50 w-96 max-w-[calc(100vw-2rem)] bg-surface-container-lowest border border-outline-variant rounded-lg shadow-2xl flex flex-col overflow-hidden">
+    <header class="bg-primary text-on-primary px-gutter-md py-gutter-md flex items-center justify-between gap-gutter-sm">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="material-symbols-outlined text-title-lg" aria-hidden="true">smart_toy</span>
+        <div class="flex flex-col">
+          <span class="font-headline text-title-md leading-tight" data-design-text-token="title-md">SAVIOR AI Copilot</span>
+          <span class="font-mono text-mono-sm opacity-90" data-design-text-token="mono-sm">SALES • DEMO • AMC SUPPORT</span>
+        </div>
+      </div>
+      <button type="button" onclick="closeAiDrawer()" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Close SAVIOR AI Copilot" class="inline-flex items-center justify-center w-8 h-8 rounded bg-primary-container text-on-primary-container hover:opacity-90">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">close</span>
+      </button>
+    </header>
+
+    <!-- AI Mode Switcher -->
+    <div class="px-gutter-md py-gutter-sm bg-surface-container-low border-b border-outline-variant flex items-center gap-gutter-xs overflow-x-auto">
+      <button type="button" onclick="setAiMode(&#39;all-in-one&#39;)" id="ai-mode-all-in-one" class="px-gutter-sm py-1 rounded bg-primary text-on-primary font-label text-label-sm shrink-0">All-in-One</button>
+      <button type="button" onclick="setAiMode(&#39;recommend&#39;)" id="ai-mode-recommend" class="px-gutter-sm py-1 rounded text-on-surface-variant hover:bg-surface-container font-label text-label-sm shrink-0">Hardware Fit</button>
+      <button type="button" onclick="setAiMode(&#39;demo&#39;)" id="ai-mode-demo" class="px-gutter-sm py-1 rounded text-on-surface-variant hover:bg-surface-container font-label text-label-sm shrink-0">Book Demo</button>
+      <button type="button" onclick="setAiMode(&#39;amc&#39;)" id="ai-mode-amc" class="px-gutter-sm py-1 rounded text-on-surface-variant hover:bg-surface-container font-label text-label-sm shrink-0">AMC Support</button>
+    </div>
+
+    <!-- Messages Container -->
+    <div id="ai-messages" class="p-gutter-md flex flex-col gap-gutter-md max-h-80 overflow-y-auto bg-surface">
+      <div class="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-gutter-xs">
+        <span class="font-mono text-mono-sm text-primary" data-design-text-token="mono-sm">SAVIOR AI</span>
+        <p class="font-body text-body-md text-on-surface" data-design-text-token="body-md">
+          Welcome to STJ Electronics. I can recommend Face/Fingerprint readers, configure Time Office &amp; CLMS, book a live demo, or assist with AMC support. What are you looking for?
+        </p>
+      </div>
+    </div>
+
+    <!-- Pre-fill CRM Shortcut + Input -->
+    <div class="p-gutter-md border-t border-outline-variant bg-surface-container-lowest flex flex-col gap-gutter-sm">
+      <button type="button" onclick="transferAiToCrm()" class="w-full inline-flex items-center justify-center gap-gutter-xs px-gutter-md py-1.5 rounded bg-secondary-container text-on-secondary-container font-label text-label-md hover:bg-primary hover:text-on-primary transition-colors duration-state-change ease-state-change">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">assignment_add</span>
+        <span data-design-text-token="label-md">Send Recommendation to CRM Form</span>
+      </button>
+
+      <form onsubmit="handleDrawerAiSubmit(event)" class="flex items-center gap-gutter-sm">
+        <label class="sr-only" for="drawer-ai-input">Type your question</label>
+        <input id="drawer-ai-input" type="text" placeholder="Ask about readers, pricing, demo, or AMC..." class="flex-1 rounded border border-outline-variant bg-surface-container-low px-gutter-md py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary">
+        <button type="submit" aria-label="Send message" class="inline-flex items-center justify-center w-10 h-10 rounded bg-primary text-on-primary hover:bg-primary-container transition-colors duration-state-change ease-state-change shrink-0">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">send</span>
+        </button>
+      </form>
+    </div>
+  </aside>
+
+  <script>
+    var lastAiRecommendation = 'Interested in SAVIOR Face + Smart Card Readers and Workforce Suite.';
+
+    function switchSuiteTab(tabName) {
+      var tabs = ['hardware', 'software', 'verticals'];
+      tabs.forEach(function (t) {
+        var btn = document.getElementById('tab-' + t);
+        var panel = document.getElementById('panel-' + t);
+        var active = t === tabName;
+        btn.setAttribute('aria-selected', active ? 'true' : 'false');
+        btn.setAttribute('tabindex', active ? '0' : '-1');
+        if (active) {
+          btn.classList.add('bg-primary', 'text-on-primary');
+          btn.classList.remove('text-on-surface-variant');
+          panel.removeAttribute('hidden');
+        } else {
+          btn.classList.remove('bg-primary', 'text-on-primary');
+          btn.classList.add('text-on-surface-variant');
+          panel.setAttribute('hidden', '');
+        }
+      });
+    }
+
+    function openAiDrawer(mode) {
+      document.getElementById('ai-drawer').removeAttribute('hidden');
+      document.getElementById('ai-fab').setAttribute('hidden', '');
+      if (mode) setAiMode(mode);
+    }
+
+    function closeAiDrawer() {
+      document.getElementById('ai-drawer').setAttribute('hidden', '');
+      document.getElementById('ai-fab').removeAttribute('hidden');
+    }
+
+    function setAiMode(mode) {
+      var modes = ['all-in-one', 'recommend', 'demo', 'amc'];
+      modes.forEach(function (m) {
+        var el = document.getElementById('ai-mode-' + m);
+        if (!el) return;
+        if (m === mode) {
+          el.classList.add('bg-primary', 'text-on-primary');
+          el.classList.remove('text-on-surface-variant');
+        } else {
+          el.classList.remove('bg-primary', 'text-on-primary');
+          el.classList.add('text-on-surface-variant');
+        }
+      });
+    }
+
+    function appendAiMessage(sender, text) {
+      var container = document.getElementById('ai-messages');
+      var bubble = document.createElement('div');
+      if (sender === 'user') {
+        bubble.className = 'self-end bg-primary text-on-primary rounded p-gutter-md max-w-[85%] font-body text-body-md';
+        bubble.textContent = text;
+      } else {
+        bubble.className = 'bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-1 max-w-[92%]';
+        var tag = document.createElement('span');
+        tag.className = 'font-mono text-mono-sm text-primary';
+        tag.textContent = 'SAVIOR AI';
+        var body = document.createElement('p');
+        body.className = 'font-body text-body-md text-on-surface';
+        body.textContent = text;
+        bubble.appendChild(tag);
+        bubble.appendChild(body);
+      }
+      container.appendChild(bubble);
+      container.scrollTop = container.scrollHeight;
+    }
+
+    function generateAiReply(query) {
+      var q = query.toLowerCase();
+      if (q.indexOf('8603') !== -1 || q.indexOf('8705') !== -1 || q.indexOf('gprs') !== -1 || q.indexOf('amc') !== -1) {
+        lastAiRecommendation = 'AMC / Hardware Inquiry: 8603 & 8705-GPRS Fingerprint + Smart Card readers with 1:N / 1:1 verification and direct engineer AMC.';
+        return 'Models 8603 and GPRS-enabled 8705 support both 1:1 Smart Card template matching and 1:N reader-level verification (DC 12V, 3.3W–4.0W). For AMC renewals or field engineer dispatch across our 50+ Indian hubs, click "Send Recommendation to CRM Form" or call +91 11 6564 6000.';
+      }
+      if (q.indexOf('demo') !== -1 || q.indexOf('payroll') !== -1 || q.indexOf('time office') !== -1) {
+        lastAiRecommendation = 'Live Demo Request: SAVIOR Time Office Software, Automated Payroll, and Contract Labour Management.';
+        return 'We can schedule a live walkthrough of SAVIOR Time Office, Automated Payroll, and CLMS tailored to your shift rules. Click "Send Recommendation to CRM Form" below to pre-fill your demo request.';
+      }
+      if (q.indexOf('500') !== -1 || q.indexOf('factory') !== -1 || q.indexOf('plant') !== -1 || q.indexOf('industrial') !== -1) {
+        lastAiRecommendation = 'Recommended Stack (500+ workers): 4x FT-1xxx Face + Smart Card or IP65 Industrial Readers + Time Office + Contract Labour Management.';
+        return 'For a 500-worker plant, I recommend 4x FT-1xxx Face + Smart Card or IP65 Industrial Readers at entry gates paired with SAVIOR Time Office & Contract Labour Management (CLMS) for zero-delay shift handovers.';
+      }
+      lastAiRecommendation = 'Custom SAVIOR AI Inquiry: ' + query;
+      return 'SAVIOR provides end-to-end in-house hardware (Face, Smart Card, Fingerprint, Industrial Readers) + Workforce & Payroll software with direct engineer AMC across 30,000+ Indian sites. Send this to our CRM form for a custom quote.';
+    }
+
+    function quickAskAi(promptText) {
+      openAiDrawer('all-in-one');
+      appendAiMessage('user', promptText);
+      appendAiMessage('ai', generateAiReply(promptText));
+    }
+
+    function handleHeroAiSubmit(e) {
+      e.preventDefault();
+      var input = document.getElementById('hero-ai-input');
+      var val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      quickAskAi(val);
+    }
+
+    function handleDrawerAiSubmit(e) {
+      e.preventDefault();
+      var input = document.getElementById('drawer-ai-input');
+      var val = input.value.trim();
+      if (!val) return;
+      input.value = '';
+      appendAiMessage('user', val);
+      appendAiMessage('ai', generateAiReply(val));
+    }
+
+    function transferAiToCrm() {
+      var notes = document.getElementById('crm-notes');
+      notes.value = lastAiRecommendation;
+      closeAiDrawer();
+      document.getElementById('crm-enquiry').scrollIntoView({ behavior: 'smooth' });
+      document.getElementById('crm-name').focus();
+    }
+
+    function handleCrmSubmit(e) {
+      e.preventDefault();
+      var name = document.getElementById('crm-name').value.trim();
+      var company = document.getElementById('crm-company').value.trim();
+      var ticketId = 'SAV-CRM-2026-' + Math.floor(1000 + Math.random() * 9000);
+      document.getElementById('crm-ticket-summary').textContent =
+        'Reference #' + ticketId + ' created for ' + name + ' (' + company + '). A SAVIOR engineer will reach out within 4 business hours.';
+      document.getElementById('crm-success-banner').removeAttribute('hidden');
+      document.getElementById('crm-form').setAttribute('hidden', '');
+    }
+
+    function resetCrmForm() {
+      document.getElementById('crm-form').reset();
+      document.getElementById('crm-success-banner').setAttribute('hidden', '');
+      document.getElementById('crm-form').removeAttribute('hidden');
+    }
+  </script>
+
+
+</body></html>

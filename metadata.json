@@ -1,0 +1,8 @@
+{
+  "name": "SAVIOR — STJ Electronics Enterprise Platform",
+  "description": "AI-enabled biometric access control, Time Office, Contract Labour Management (CLMS), and Payroll intelligence platform by STJ Electronics Pvt. Ltd.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

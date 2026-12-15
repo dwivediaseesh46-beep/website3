@@ -1,0 +1,3204 @@
+import crypto from 'crypto';
+import fs from 'fs';
+import { DatabaseSync } from 'node:sqlite';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+const dataDir = path.resolve(__dirname, 'data');
+if (!fs.existsSync(dataDir)) {
+  fs.mkdirSync(dataDir, { recursive: true });
+}
+
+const dbPath = path.resolve(dataDir, 'savior.sqlite');
+const db = new DatabaseSync(dbPath);
+
+// Ensure base tables exist and migrate legacy `users` schema (admin/employee -> 4 roles + profile) safely
+(function initializeSchema() {
+  db.exec(`PRAGMA journal_mode = WAL;`);
+
+  const existingUsersTable = db
+    .prepare(`SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'`)
+    .get() as { sql: string } | undefined;
+
+  if (!existingUsersTable) {
+    db.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        full_name TEXT NOT NULL,
+        department TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'viewer', 'visitor')),
+        profile_type TEXT NOT NULL DEFAULT 'staff' CHECK (profile_type IN ('staff', 'recruitment', 'visitor')),
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    `);
+  } else if (!existingUsersTable.sql.includes("'tenantadmin'")) {
+    db.exec(`
+      PRAGMA foreign_keys = OFF;
+      PRAGMA legacy_alter_table = ON;
+      BEGIN IMMEDIATE;
+      ALTER TABLE users RENAME TO users_legacy;
+      CREATE TABLE users (
+        id TEXT PRIMARY KEY,
+        username TEXT UNIQUE NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        full_name TEXT NOT NULL,
+        department TEXT NOT NULL,
+        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'viewer', 'visitor')),
+        profile_type TEXT NOT NULL DEFAULT 'staff' CHECK (profile_type IN ('staff', 'recruitment', 'visitor')),
+        password_hash TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+      INSERT INTO users (id, username, email, full_name, department, role, profile_type, password_hash, created_at)
+      SELECT
+        id,
+        email,
+        email,
+        full_name,
+        department,
+        CASE WHEN role = 'admin' THEN 'tenantadmin' ELSE 'viewer' END,
+        'staff',
+        password_hash,
+        created_at
+      FROM users_legacy;
+      DROP TABLE users_legacy;
+      COMMIT;
+      PRAGMA legacy_alter_table = OFF;
+      PRAGMA foreign_keys = ON;
+    `);
+  } else {
+    db.exec(`PRAGMA foreign_keys = ON;`);
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_sessions_user_id ON sessions(user_id);
+
+    CREATE TABLE IF NOT EXISTS idempotency_keys (
+      key TEXT PRIMARY KEY,
+      method TEXT NOT NULL,
+      path TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      status_code INTEGER NOT NULL,
+      response_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS employee_media (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      uploader_name TEXT NOT NULL,
+      department TEXT NOT NULL,
+      media_type TEXT NOT NULL CHECK (media_type IN ('photo', 'video', 'other')),
+      file_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size_bytes INTEGER NOT NULL DEFAULT 0,
+      caption TEXT NOT NULL,
+      media_data_url TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_employee_media_created_at ON employee_media(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS submissions (
+      reference_id TEXT PRIMARY KEY,
+      type TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_submissions_created_at ON submissions(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS app_meta (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS vacancies (
+      id TEXT PRIMARY KEY,
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      posted_by TEXT NOT NULL,
+      title TEXT NOT NULL,
+      department TEXT NOT NULL,
+      locations TEXT NOT NULL,
+      employment_type TEXT NOT NULL,
+      experience TEXT NOT NULL,
+      description TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('open', 'closed')),
+      created_at TEXT NOT NULL,
+      closed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_vacancies_status_created ON vacancies(status, created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS candidate_applications (
+      id TEXT PRIMARY KEY,
+      vacancy_id TEXT,
+      role_title TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      preferred_city TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      resume_file_name TEXT NOT NULL DEFAULT '',
+      resume_mime_type TEXT NOT NULL DEFAULT '',
+      resume_data_url TEXT NOT NULL DEFAULT '',
+      profile_type TEXT NOT NULL DEFAULT 'recruitment',
+      status TEXT NOT NULL CHECK (status IN ('pending_hr', 'interview_confirmed', 'completed', 'rejected')),
+      candidate_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      candidate_username TEXT NOT NULL DEFAULT '',
+      confirmed_by TEXT NOT NULL DEFAULT '',
+      hr_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      confirmed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cand_apps_created ON candidate_applications(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS candidate_documents (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL REFERENCES candidate_applications(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      doc_category TEXT NOT NULL CHECK (doc_category IN ('education_certificate', 'marksheet', 'resume_cv', 'id_proof', 'experience_letter', 'other')),
+      title TEXT NOT NULL,
+      file_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      file_size_bytes INTEGER NOT NULL DEFAULT 0,
+      file_data_url TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      uploaded_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_cand_docs_app ON candidate_documents(application_id, uploaded_at DESC);
+
+    CREATE TABLE IF NOT EXISTS interview_schedules (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL REFERENCES candidate_applications(id) ON DELETE CASCADE,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      candidate_name TEXT NOT NULL,
+      candidate_email TEXT NOT NULL,
+      role_title TEXT NOT NULL,
+      interview_date TEXT NOT NULL,
+      interview_time TEXT NOT NULL,
+      interview_mode TEXT NOT NULL CHECK (interview_mode IN ('In-Person (Okhla HQ)', 'Video Call', 'Regional Hub')),
+      panel_notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('scheduled', 'rescheduled', 'completed', 'cancelled')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_interview_date ON interview_schedules(interview_date ASC, interview_time ASC);
+
+    CREATE TABLE IF NOT EXISTS visitor_passes (
+      id TEXT PRIMARY KEY,
+      visitor_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      visitor_username TEXT NOT NULL DEFAULT '',
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      organization TEXT NOT NULL DEFAULT '',
+      purpose_of_visit TEXT NOT NULL,
+      department_to_visit TEXT NOT NULL,
+      preferred_date TEXT NOT NULL,
+      requested_time TEXT NOT NULL DEFAULT '10:00',
+      visit_hours TEXT NOT NULL DEFAULT '2 Hours',
+      photo_data_url TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL CHECK (status IN ('pending_approval', 'approved_awaiting_submission', 'confirmed', 'rejected')),
+      approved_by TEXT NOT NULL DEFAULT '',
+      requested_at TEXT NOT NULL,
+      approved_at TEXT,
+      confirmed_at TEXT
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_visitor_passes_req ON visitor_passes(requested_at DESC);
+
+    CREATE TABLE IF NOT EXISTS email_dispatches (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL CHECK (category IN ('recruitment_interview', 'visitor_pass')),
+      related_id TEXT NOT NULL,
+      recipient_email TEXT NOT NULL,
+      recipient_name TEXT NOT NULL,
+      username_issued TEXT NOT NULL,
+      portal_path TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      body_preview TEXT NOT NULL,
+      sent_by TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_email_dispatches_created ON email_dispatches(created_at DESC);
+
+    CREATE TABLE IF NOT EXISTS assessment_masters (
+      id TEXT PRIMARY KEY,
+      category TEXT NOT NULL,
+      code TEXT NOT NULL,
+      label TEXT NOT NULL,
+      description TEXT DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_assessment_masters_category ON assessment_masters(category, is_active);
+    CREATE INDEX IF NOT EXISTS idx_assessment_masters_code ON assessment_masters(code);
+
+    CREATE TABLE IF NOT EXISTS self_assessments (
+      id TEXT PRIMARY KEY,
+      reference_id TEXT UNIQUE NOT NULL,
+      customer_name TEXT NOT NULL,
+      contact_person TEXT NOT NULL,
+      contact_number TEXT NOT NULL,
+      email TEXT NOT NULL,
+      company TEXT DEFAULT '',
+      industry_id TEXT DEFAULT '',
+      industry_label TEXT DEFAULT '',
+      state_id TEXT DEFAULT '',
+      state_label TEXT DEFAULT '',
+      city_id TEXT DEFAULT '',
+      city_label TEXT DEFAULT '',
+      locations_count INTEGER NOT NULL DEFAULT 1,
+      headcount INTEGER NOT NULL DEFAULT 0,
+      work_type TEXT DEFAULT '',
+      database_type TEXT DEFAULT '',
+      requirements TEXT DEFAULT '',
+      recommended_readers INTEGER NOT NULL DEFAULT 0,
+      recommended_reader_type TEXT DEFAULT '',
+      recommended_software TEXT DEFAULT '',
+      recommended_database TEXT DEFAULT '',
+      recommended_work_type TEXT DEFAULT '',
+      recommendation_notes TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'submitted',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_self_assessments_created ON self_assessments(created_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_self_assessments_reference ON self_assessments(reference_id);
+    CREATE INDEX IF NOT EXISTS idx_self_assessments_email ON self_assessments(email);
+
+    CREATE TABLE IF NOT EXISTS leadership_team (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL DEFAULT 'executive',
+      message TEXT NOT NULL DEFAULT '',
+      photo_url TEXT NOT NULL DEFAULT '',
+      video_url TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_leadership_sort ON leadership_team(sort_order);
+
+    CREATE TABLE IF NOT EXISTS copilot_qas (
+      id TEXT PRIMARY KEY,
+      question TEXT NOT NULL,
+      answer TEXT NOT NULL,
+      keywords TEXT NOT NULL DEFAULT '',
+      category TEXT NOT NULL DEFAULT 'general',
+      mode TEXT NOT NULL DEFAULT 'all-in-one',
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_copilot_qas_active ON copilot_qas(is_active, sort_order ASC);
+  `);
+
+  const leadershipCols = db
+    .prepare(`PRAGMA table_info(leadership_team)`)
+    .all() as Array<{ name: string }>;
+  const leadershipColNames = leadershipCols.map((c) => c.name);
+  if (!leadershipColNames.includes('category')) {
+    db.exec(`ALTER TABLE leadership_team ADD COLUMN category TEXT NOT NULL DEFAULT 'executive'`);
+  }
+  if (!leadershipColNames.includes('video_url')) {
+    db.exec(`ALTER TABLE leadership_team ADD COLUMN video_url TEXT NOT NULL DEFAULT ''`);
+  }
+  db.exec(`CREATE INDEX IF NOT EXISTS idx_leadership_category ON leadership_team(category);`);
+})();
+
+/* Migration: add detailed self-assessment columns (idempotent) */
+(function migrateSelfAssessmentColumns() {
+  const selfAssessmentCols = db
+    .prepare(`PRAGMA table_info(self_assessments)`)
+    .all() as Array<{ name: string }>;
+  const colNames = selfAssessmentCols.map((c) => c.name);
+  const alterStatements: string[] = [];
+  if (!colNames.includes('locations_mode')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN locations_mode TEXT DEFAULT 'single'`);
+  if (!colNames.includes('location_details')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN location_details TEXT DEFAULT ''`);
+  if (!colNames.includes('reader_technologies')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN reader_technologies TEXT DEFAULT ''`);
+  if (!colNames.includes('database_platform')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN database_platform TEXT DEFAULT ''`);
+  if (!colNames.includes('has_access_control')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_access_control INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_visitor_management')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_visitor_management INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_company_attendance')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_company_attendance INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_own_bus')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_own_bus INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_field_staff')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_field_staff INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_contract_labour')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_contract_labour INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_canteen')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_canteen INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_hrms')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_hrms INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_cctv')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_cctv INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('has_employee_verification')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN has_employee_verification INTEGER NOT NULL DEFAULT 0`);
+  if (!colNames.includes('locations_json')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN locations_json TEXT DEFAULT '[]'`);
+  if (!colNames.includes('headcount_by_location')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN headcount_by_location TEXT DEFAULT ''`);
+  if (!colNames.includes('deployment_model')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN deployment_model TEXT DEFAULT 'onprem'`);
+  if (!colNames.includes('remarks')) alterStatements.push(`ALTER TABLE self_assessments ADD COLUMN remarks TEXT DEFAULT ''`);
+  for (const stmt of alterStatements) {
+    db.exec(stmt);
+  }
+})();
+
+(function seedBaselineVacanciesOnce() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'vacancies_seeded_v1'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO vacancies (
+       id, user_id, posted_by, title, department, locations,
+       employment_type, experience, description, status, created_at, closed_at
+     ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, 'open', ?, NULL)`
+  );
+
+  const baseline = [
+    {
+      id: '7a9e1010-1b2c-4d3e-8f4a-100000000101',
+      postedBy: 'STJ Talent Acquisition',
+      title: 'Senior Sales Engineer',
+      department: 'SALES ENGINEERING',
+      locations: 'Chennai • Bengaluru • Mumbai • Pune',
+      employmentType: 'Full-Time',
+      experience: '4–8 Years',
+      description:
+        'B.Tech (ECE/IT/CS) • Lead enterprise biometric & ZTA workforce proposals across automotive and industrial accounts.',
+      createdAt: '2026-12-01T09:00:00.000Z',
+    },
+    {
+      id: '7a9e1010-1b2c-4d3e-8f4a-100000000102',
+      postedBy: 'STJ Talent Acquisition',
+      title: 'Embedded Firmware & Security Engineer',
+      department: 'EMBEDDED R&D',
+      locations: 'New Delhi (Okhla Phase-2 HQ)',
+      employmentType: 'Full-Time',
+      experience: '2–6 Years',
+      description:
+        'Design C/C++ firmware, hardware root of trust key provisioning, mTLS stacks, and edge liveness modules for FT2xx/FT3xx, 88xx/89xx, and 78xx/79xx readers.',
+      createdAt: '2026-12-02T09:00:00.000Z',
+    },
+    {
+      id: '7a9e1010-1b2c-4d3e-8f4a-100000000103',
+      postedBy: 'STJ Talent Acquisition',
+      title: 'Field Implementation & AMC Engineer',
+      department: 'FIELD OPERATIONS',
+      locations: 'Delhi NCR • Bhopal • Ahmedabad',
+      employmentType: 'Full-Time',
+      experience: '1–4 Years',
+      description:
+        'Commission turnstile readers, configure Time Office, Trusight BI, & CLMS databases, and manage direct enterprise AMC SLAs.',
+      createdAt: '2026-12-03T09:00:00.000Z',
+    },
+  ];
+
+  for (const row of baseline) {
+    insertStmt.run(
+      row.id,
+      row.postedBy,
+      row.title,
+      row.department,
+      row.locations,
+      row.employmentType,
+      row.experience,
+      row.description,
+      row.createdAt
+    );
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('vacancies_seeded_v1', '1')`).run();
+})();
+
+(function seedAssessmentMastersOnce() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'assessment_masters_seeded_v1'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const now = new Date().toISOString();
+  const insertStmt = db.prepare(
+    `INSERT INTO assessment_masters (id, category, code, label, description, sort_order, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, 1, ?, ?)`
+  );
+
+  const INDIAN_STATES = [
+    'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Goa', 'Gujarat',
+    'Haryana', 'Himachal Pradesh', 'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra',
+    'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Punjab', 'Rajasthan', 'Sikkim',
+    'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal',
+    'Delhi', 'Chandigarh', 'Puducherry', 'Jammu & Kashmir', 'Ladakh'
+  ];
+
+  const INDIAN_INDUSTRIES = [
+    'Automotive & Manufacturing', 'FMCG & Food Processing', 'Textiles & Apparel',
+    'Pharma & Life Sciences', 'Steel & Metals', 'Cement & Infrastructure', 'Chemicals & Process',
+    'Mining & Energy', 'Real Estate & Construction', 'Education & Universities',
+    'Healthcare & Hospitals', 'Media & Publishing', 'Corporate & IT Services',
+    'Banking & Financial Services', 'Retail & E-Commerce', 'Hospitality & Hotels',
+    'Logistics & Warehousing', 'Government & PSU', 'Defense & Aerospace', 'Other'
+  ];
+
+  const DATABASE_TYPES = [
+    'On-Premises SQL Server', 'On-Premises Oracle', 'On-Premises PostgreSQL', 'On-Premises MySQL',
+    'Cloud SQL (AWS RDS)', 'Cloud SQL (Azure SQL)', 'Cloud SQL (Google Cloud)', 'SAP HANA',
+    'IBM DB2', 'NoSQL / Document DB', 'No Database (File-based)', 'Other'
+  ];
+
+  const WORK_TYPES = [
+    'Time & Attendance', 'Access Control', 'Contract Labour (CLMS)', 'Canteen Management',
+    'Visitor Management', 'Fleet Management', 'Payroll Integration', 'Workforce Management',
+    'Trusight BI / Analytics', 'Full ZTA Suite (8 Apps)', 'Other'
+  ];
+
+  const READER_TYPES = [
+    'FT2xx / FT3xx Face + Smart Card', '88xx / 89xx Fingerprint + Card',
+    '78xx / 79xx Smart Card', 'SAVIOR Industrial Reader (MB / MX)', 'Other'
+  ];
+
+  const SOFTWARE_OPTIONS = [
+    'Time & Attendance + Workforce', 'Payroll & Talent Acquisition',
+    'Trusight BI (Zero-Trust)', 'Full ZTA 8-App Suite', 'API 3.0 & SIEM Logging',
+    'SAVIOR Copilot for HRMS (Mobile)', 'AMC & Reader Support', 'Other'
+  ];
+
+  const models = [
+    { category: 'industry', items: INDIAN_INDUSTRIES },
+    { category: 'state', items: INDIAN_STATES },
+    { category: 'database', items: DATABASE_TYPES },
+    { category: 'work_type', items: WORK_TYPES },
+    { category: 'reader_type', items: READER_TYPES },
+    { category: 'software', items: SOFTWARE_OPTIONS },
+  ];
+
+  let sortOrder = 0;
+  for (const model of models) {
+    for (const [idx, item] of model.items.entries()) {
+      const id = crypto.randomUUID();
+      insertStmt.run(
+        id,
+        model.category,
+        item.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 60),
+        item,
+        item,
+        sortOrder++,
+        now,
+        now
+      );
+    }
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('assessment_masters_seeded_v1', '1')`).run();
+})();
+
+(function seedLeadershipOnce() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'leadership_seeded_v1'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const existingCount = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM leadership_team`)
+    .get() as { cnt: number };
+  if (Number(existingCount?.cnt ?? 0) === 0) {
+    const now = new Date().toISOString();
+    const insertStmt = db.prepare(
+      `INSERT OR IGNORE INTO leadership_team (id, name, title, category, message, photo_url, video_url, sort_order, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, '', '', ?, 1, ?, ?)`
+    );
+    const defaults = [
+      {
+        id: 'lead-md-01',
+        name: 'Office of the Managing Director',
+        title: 'Managing Director & Founder · STJ Electronics',
+        category: 'board',
+        message:
+          'Founded in 1984 with a commitment to indigenous Indian electronics, STJ Electronics designs every SAVIOR circuit board, firmware kernel, and enterprise software module in-house. Our focus remains unwavering: engineering defense-grade reliability backed by direct pan-India service accountability.',
+        sortOrder: 1,
+      },
+      {
+        id: 'lead-dir-02',
+        name: 'Board of Directors (Operations & Strategy)',
+        title: 'Executive Director · Governance & Finance',
+        category: 'board',
+        message:
+          'Guided by ISO 9000, ISO 27000, and CRISIL SE1A standards, our board oversees sovereign manufacturing at Okhla Industrial Area Phase-2 and long-term partnerships with 15,000+ enterprises across automotive, infrastructure, and PSU sectors.',
+        sortOrder: 2,
+      },
+      {
+        id: 'lead-cto-03',
+        name: 'Chief Technology Officer (R&D)',
+        title: 'CTO · Embedded Firmware, ZTA & AI Systems',
+        category: 'executive',
+        message:
+          'Leading STJ’s hardware root of trust, NIST 805 Zero-Trust Architecture, Post-Quantum Cryptography, and SAVIOR Copilot AI initiatives—ensuring zero third-party code across both FT2xx/FT3xx terminals and our 8-application enterprise suite.',
+        sortOrder: 3,
+      },
+      {
+        id: 'lead-vpsales-04',
+        name: 'VP Enterprise Sales & Solutions',
+        title: 'Vice President · Enterprise Sales',
+        category: 'executive',
+        message:
+          'Partnering with CIOs, CISOs, and CHROs across India to modernize multi-plant attendance, CLMS contractor compliance, and Trusight BI deployments across 30,000+ active sites.',
+        sortOrder: 4,
+      },
+      {
+        id: 'lead-support-05',
+        name: 'Head of Pan-India AMC & Support',
+        title: 'Head · Field Engineering & 50+ Service Hubs',
+        category: 'management',
+        message:
+          'Coordinating direct STJ field engineers across 50+ regional hubs to maintain rapid turnstile commissioning, preventive reader health checks, and 4-hour enterprise SLA turnaround.',
+        sortOrder: 5,
+      },
+      {
+        id: 'lead-hr-06',
+        name: 'Head of People & Talent Acquisition',
+        title: 'Head · Human Resources & Culture',
+        category: 'management',
+        message:
+          'Building multi-disciplinary teams across embedded C/C++, Zero-Trust cloud security, industrial QA, and field engineering at our New Delhi headquarters and regional offices.',
+        sortOrder: 6,
+      },
+    ];
+    for (const row of defaults) {
+      insertStmt.run(row.id, row.name, row.title, row.category, row.message, row.sortOrder, now, now);
+    }
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('leadership_seeded_v1', '1')`).run();
+})();
+
+(function seedCopilotQasOnce() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'copilot_qas_seeded_v1'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const existingCount = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM copilot_qas`)
+    .get() as { cnt: number };
+  if (Number(existingCount?.cnt ?? 0) === 0) {
+    const now = new Date().toISOString();
+    const insertStmt = db.prepare(
+      `INSERT OR IGNORE INTO copilot_qas (
+         id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'system', ?, ?)`
+    );
+    const starterQas = [
+      {
+        id: 'qa-savior-readers-01',
+        question: 'Which biometric and smart card readers does SAVIOR manufacture?',
+        answer:
+          'STJ Electronics engineers four indigenous SAVIOR reader families in-house at New Delhi (Okhla Phase-2):\n• FT2xx / FT3xx Series: AI Dual-Lens Facial Recognition + Smart Card with anti-spoof liveness, PoE, and mTLS.\n• 88xx / 89xx Series: Optical Fingerprint + Smart Card terminals for multi-shift plants and turnstiles.\n• 78xx / 79xx Series: High-speed MIFARE DESFire / RFID Smart Card readers for corporate gates.\n• MB / MX Industrial Series: Rugged IP65-grade terminals built for steel, cement, mining, and hazardous zones.',
+        keywords: 'reader, hardware, ft2xx, ft3xx, 88xx, 89xx, 78xx, 79xx, mb, mx, biometric, face, fingerprint, smart card, industrial',
+        category: 'hardware',
+        mode: 'recommend',
+        sortOrder: 1,
+      },
+      {
+        id: 'qa-savior-zta-02',
+        question: 'How does SAVIOR Zero-Trust Architecture (ZTA) and API 3.0 work?',
+        answer:
+          'Every SAVIOR terminal and software module runs on 100% STJ-engineered Zero-Trust Architecture (NIST 800-207 aligned):\n• Hardware Root of Trust & signed firmware on every edge reader.\n• TLS 1.2 / 1.3 + Post-Quantum Cryptography (PQC) encrypted push with mTLS device certificates.\n• RESTful API 3.0 + native SIEM syslog streaming and AD / LDAP / IAM SSO.\n• Supports Air-Gapped On-Premises (SQL Server / Oracle / PostgreSQL) as well as Private Cloud & SaaS.',
+        keywords: 'zta, zero trust, api 3.0, siem, tls, pqc, mtls, ad, ldap, iam, security, on-prem, saas, dpdp',
+        category: 'security',
+        mode: 'all-in-one',
+        sortOrder: 2,
+      },
+      {
+        id: 'qa-savior-software-03',
+        question: 'What modules are included in the SAVIOR Enterprise Software Suite?',
+        answer:
+          'SAVIOR unifies 8 enterprise workforce and security applications on a single database:\n1. Time Office (TOS) & Multi-Shift Attendance\n2. Access Control & Visitor Gate Pass Management\n3. Contract Labour Management System (CLMS) with statutory compliance\n4. Payroll & Statutory Engine (PF/ESI/TDS)\n5. Canteen & Subsidized Meal Management\n6. Fleet & Company Bus Boarding\n7. SAVIOR Copilot Mobile HRMS (GPS Geo-Fencing, Leave, Payslips)\n8. Trusight BI Executive Workforce Analytics.',
+        keywords: 'software, time office, tos, clms, contract labour, payroll, canteen, visitor, trusight, bi, hrms, modules, 8 apps',
+        category: 'software',
+        mode: 'all-in-one',
+        sortOrder: 3,
+      },
+      {
+        id: 'qa-savior-mobile-04',
+        question: 'Does SAVIOR support mobile GPS attendance and geo-fencing?',
+        answer:
+          'Yes. SAVIOR Copilot Mobile HRMS supports polygon GPS geo-fencing, selfie liveness check-in for field teams, real-time shift rosters, leave/regularization approvals, and digital payslips—syncing directly with your central Time Office and Payroll database.',
+        keywords: 'mobile, gps, geo-fencing, geofencing, field staff, app, payslip, attendance, hrms',
+        category: 'software',
+        mode: 'recommend',
+        sortOrder: 4,
+      },
+      {
+        id: 'qa-savior-amc-05',
+        question: 'How do I request a demo, quote, or pan-India AMC support?',
+        answer:
+          'STJ Electronics provides direct pan-India AMC and installation support across 50+ service hubs with a 4-hour enterprise SLA.\n• Head Office: X-51, Okhla Industrial Area Phase-2, New Delhi - 110020\n• Phone: +91 11 6564 6000 / +91 11 4981 6000\n• Use the "Send Recommendation to CRM Form" button below or visit the AMC Support Portal for ticket escalation and preventive maintenance.',
+        keywords: 'amc, support, demo, quote, contact, phone, address, okhla, delhi, sla, service, engineer',
+        category: 'support',
+        mode: 'amc',
+        sortOrder: 5,
+      },
+    ];
+
+    for (const row of starterQas) {
+      insertStmt.run(
+        row.id,
+        row.question,
+        row.answer,
+        row.keywords,
+        row.category,
+        row.mode,
+        row.sortOrder,
+        now,
+        now
+      );
+    }
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v1', '1')`).run();
+})();
+
+(function seedCopilotGeneralQasV2() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'copilot_qas_seeded_v2'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const now = new Date().toISOString();
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO copilot_qas (
+       id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'system', ?, ?)`
+  );
+
+  const extraQas = [
+    {
+      id: 'qa-savior-sales-06',
+      question: 'How can I contact New Sales for a quote or live product demo?',
+      answer:
+        'Our Enterprise Sales & Solutions team will help you size the right biometric readers and software modules:\n• Share your employee/worker headcount, number of gates/locations, and deployment preference (On-Premises or Cloud/SaaS) right here or via "Send Recommendation to CRM Form".\n• Direct Sales Desk: +91 11 6564 6000 / +91 11 4981 6000 (Mon–Sat, 9:30 AM – 6:30 PM IST)\n• You can also generate an instant Hardware & Software Sizing estimate on our Self-Assessment page.',
+      keywords: 'new sales, sales, buy, purchase, price, pricing, cost, quote, quotation, proposal, demo, trial, enquiry, inquiry',
+      category: 'sales',
+      mode: 'demo',
+      sortOrder: 6,
+    },
+    {
+      id: 'qa-savior-about-07',
+      question: 'Where is STJ Electronics located and what is SAVIOR company heritage?',
+      answer:
+        'STJ Electronics Pvt. Ltd. (established in 1984) designs and manufactures SAVIOR hardware and enterprise software 100% in-house in India.\n• Headquarters: X-51, Okhla Industrial Area Phase-2, New Delhi - 110020\n• Scale: 40+ years of R&D, 15,000+ enterprise clients, 30,000+ active sites, and 50+ direct regional support hubs.\n• Certifications: ISO 9000, ISO 27000, CRISIL SE1A, and NIST 805 / DPDP-aligned Zero-Trust Architecture.',
+      keywords: 'about, company, stj electronics, address, location, office, head office, okhla, delhi, phone, contact, iso, heritage, general',
+      category: 'general',
+      mode: 'all-in-one',
+      sortOrder: 7,
+    },
+  ];
+
+  for (const row of extraQas) {
+    insertStmt.run(
+      row.id,
+      row.question,
+      row.answer,
+      row.keywords,
+      row.category,
+      row.mode,
+      row.sortOrder,
+      now,
+      now
+    );
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v2', '1')`).run();
+})();
+
+export type AppRole = 'tenantadmin' | 'admin' | 'viewer' | 'visitor';
+export type UserProfileType = 'staff' | 'recruitment' | 'visitor';
+
+export interface DbUser {
+  id: string;
+  username: string;
+  email: string;
+  fullName: string;
+  department: string;
+  role: AppRole;
+  profileType: UserProfileType;
+  createdAt: string;
+}
+
+export interface DbEmployeeMedia {
+  id: string;
+  userId: string | null;
+  title: string;
+  uploaderName: string;
+  department: string;
+  mediaType: 'photo' | 'video' | 'other';
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  caption: string;
+  mediaUrl: string;
+  createdAt: string;
+}
+
+export interface DbSubmissionRecord {
+  referenceId: string;
+  type: string;
+  createdAt: string;
+  payload: Record<string, unknown>;
+}
+
+export interface DbVacancy {
+  id: string;
+  userId: string | null;
+  postedBy: string;
+  title: string;
+  department: string;
+  locations: string;
+  employmentType: string;
+  experience: string;
+  description: string;
+  status: 'open' | 'closed';
+  createdAt: string;
+  closedAt: string | null;
+}
+
+export interface DbCandidateApplication {
+  id: string;
+  vacancyId: string | null;
+  roleTitle: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  preferredCity: string;
+  summary: string;
+  resumeFileName: string;
+  resumeMimeType: string;
+  resumeDataUrl: string;
+  profileType: 'recruitment';
+  status: 'pending_hr' | 'interview_confirmed' | 'completed' | 'rejected';
+  candidateUserId: string | null;
+  candidateUsername: string;
+  confirmedBy: string;
+  hrNotes: string;
+  createdAt: string;
+  confirmedAt: string | null;
+}
+
+export type CandidateDocCategory =
+  | 'education_certificate'
+  | 'marksheet'
+  | 'resume_cv'
+  | 'id_proof'
+  | 'experience_letter'
+  | 'other';
+
+export interface DbCandidateDocument {
+  id: string;
+  applicationId: string;
+  userId: string;
+  docCategory: CandidateDocCategory;
+  title: string;
+  fileName: string;
+  mimeType: string;
+  fileSizeBytes: number;
+  fileDataUrl: string;
+  notes: string;
+  uploadedAt: string;
+}
+
+export interface DbInterviewSchedule {
+  id: string;
+  applicationId: string;
+  userId: string;
+  candidateName: string;
+  candidateEmail: string;
+  roleTitle: string;
+  interviewDate: string;
+  interviewTime: string;
+  interviewMode: 'In-Person (Okhla HQ)' | 'Video Call' | 'Regional Hub';
+  panelNotes: string;
+  status: 'scheduled' | 'rescheduled' | 'completed' | 'cancelled';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DbVisitorPass {
+  id: string;
+  visitorUserId: string | null;
+  visitorUsername: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  organization: string;
+  purposeOfVisit: string;
+  departmentToVisit: string;
+  preferredDate: string;
+  requestedTime: string;
+  visitHours: string;
+  photoDataUrl: string;
+  notes: string;
+  status: 'pending_approval' | 'approved_awaiting_submission' | 'confirmed' | 'rejected';
+  approvedBy: string;
+  requestedAt: string;
+  approvedAt: string | null;
+  confirmedAt: string | null;
+}
+
+export interface DbEmailDispatch {
+  id: string;
+  category: 'recruitment_interview' | 'visitor_pass';
+  relatedId: string;
+  recipientEmail: string;
+  recipientName: string;
+  usernameIssued: string;
+  portalPath: string;
+  subject: string;
+  bodyPreview: string;
+  sentBy: string;
+  createdAt: string;
+}
+
+export interface DbAssessmentMaster {
+  id: string;
+  category: string;
+  code: string;
+  label: string;
+  description: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DbSelfAssessment {
+  id: string;
+  referenceId: string;
+  customerName: string;
+  contactPerson: string;
+  contactNumber: string;
+  email: string;
+  company: string;
+  industryId: string;
+  industryLabel: string;
+  stateId: string;
+  stateLabel: string;
+  cityId: string;
+  cityLabel: string;
+  locationsCount: number;
+  locationsMode: string;
+  locationDetails: string;
+  locationsJson: string;
+  headcount: number;
+  headcountByLocation: string;
+  workType: string;
+  readerTechnologies: string;
+  databasePlatform: string;
+  hasAccessControl: boolean;
+  hasVisitorManagement: boolean;
+  hasCompanyAttendance: boolean;
+  hasOwnBus: boolean;
+  hasFieldStaff: boolean;
+  hasContractLabour: boolean;
+  hasCanteen: boolean;
+  hasHrms: boolean;
+  hasCctv: boolean;
+  hasEmployeeVerification: boolean;
+  deploymentModel: string;
+  requirements: string;
+  remarks: string;
+  recommendedReaders: number;
+  recommendedReaderType: string;
+  recommendedSoftware: string;
+  recommendedDatabase: string;
+  recommendedWorkType: string;
+  recommendationNotes: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface CreateAssessmentMasterInput {
+  category: string;
+  code: string;
+  label: string;
+  description?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface UpdateAssessmentMasterInput {
+  category?: string;
+  code?: string;
+  label?: string;
+  description?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+export interface SubmitSelfAssessmentInput {
+  customerName: string;
+  contactPerson: string;
+  contactNumber: string;
+  email: string;
+  company?: string;
+  industryId?: string;
+  industryLabel?: string;
+  stateId?: string;
+  stateLabel?: string;
+  cityId?: string;
+  cityLabel?: string;
+  locationsCount?: number;
+  locationsMode?: string;
+  locationDetails?: string;
+  locationsJson?: string;
+  headcount?: number;
+  headcountByLocation?: string;
+  workType?: string;
+  readerTechnologies?: string;
+  databasePlatform?: string;
+  hasAccessControl?: boolean;
+  hasVisitorManagement?: boolean;
+  hasCompanyAttendance?: boolean;
+  hasOwnBus?: boolean;
+  hasFieldStaff?: boolean;
+  hasContractLabour?: boolean;
+  hasCanteen?: boolean;
+  hasHrms?: boolean;
+  hasCctv?: boolean;
+  hasEmployeeVerification?: boolean;
+  deploymentModel?: string;
+  requirements?: string;
+  remarks?: string;
+}
+
+const ALLOWED_DATA_URL_PREFIXES = [
+  'data:image/jpeg;base64,',
+  'data:image/jpg;base64,',
+  'data:image/png;base64,',
+  'data:image/webp;base64,',
+  'data:image/gif;base64,',
+  'data:image/bmp;base64,',
+  'data:video/mp4;base64,',
+  'data:video/webm;base64,',
+  'data:video/quicktime;base64,',
+  'data:video/ogg;base64,',
+  'data:audio/mpeg;base64,',
+  'data:audio/mp3;base64,',
+  'data:audio/wav;base64,',
+  'data:audio/ogg;base64,',
+  'data:audio/webm;base64,',
+  'data:application/pdf;base64,',
+  'data:application/vnd.ms-powerpoint;base64,',
+  'data:application/vnd.openxmlformats-officedocument.presentationml.presentation;base64,',
+  'data:application/msword;base64,',
+  'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,',
+  'data:application/vnd.ms-excel;base64,',
+  'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,',
+  'data:text/plain;base64,',
+  'data:text/csv;base64,',
+  'data:application/zip;base64,',
+  'data:application/octet-stream;base64,',
+];
+
+const IMAGE_DATA_URL_PREFIXES = [
+  'data:image/jpeg;base64,',
+  'data:image/jpg;base64,',
+  'data:image/png;base64,',
+  'data:image/webp;base64,',
+  'data:image/gif;base64,',
+  'data:image/bmp;base64,',
+];
+
+export function sanitizeMediaDataUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (
+    lower.startsWith('javascript:') ||
+    lower.startsWith('data:text/html') ||
+    lower.startsWith('data:image/svg')
+  ) {
+    return '';
+  }
+  const allowed = ALLOWED_DATA_URL_PREFIXES.some((prefix) => lower.startsWith(prefix));
+  if (!allowed) return '';
+  if (trimmed.length > 24 * 1024 * 1024) return '';
+  return trimmed;
+}
+
+export function sanitizePhotoDataUrl(rawUrl: unknown): string {
+  if (typeof rawUrl !== 'string') return '';
+  const trimmed = rawUrl.trim();
+  if (!trimmed) return '';
+  const lower = trimmed.toLowerCase();
+  if (!IMAGE_DATA_URL_PREFIXES.some((prefix) => lower.startsWith(prefix))) return '';
+  if (trimmed.length > 10 * 1024 * 1024) return '';
+  return trimmed;
+}
+
+export function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${derived}`;
+}
+
+export function verifyPassword(password: string, storedHash: string): boolean {
+  const parts = storedHash.split(':');
+  if (parts.length !== 2) return false;
+  const [salt, expectedHex] = parts;
+  if (!salt || !expectedHex) return false;
+  const derived = crypto.scryptSync(password, salt, 64);
+  const expected = Buffer.from(expectedHex, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function hashSessionToken(token: string): string {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+export function countAdmins(): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role IN ('tenantadmin', 'admin')`)
+    .get() as { cnt: number };
+  return Number(row?.cnt ?? 0);
+}
+
+export function countTenantAdmins(): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role = 'tenantadmin'`)
+    .get() as { cnt: number };
+  return Number(row?.cnt ?? 0);
+}
+
+export function countUsers(): number {
+  const row = db.prepare(`SELECT COUNT(*) AS cnt FROM users`).get() as { cnt: number };
+  return Number(row?.cnt ?? 0);
+}
+
+function mapUserRow(row: {
+  id: string;
+  username: string;
+  email: string;
+  full_name: string;
+  department: string;
+  role: AppRole;
+  profile_type: UserProfileType;
+  created_at: string;
+}): DbUser {
+  return {
+    id: row.id,
+    username: row.username,
+    email: row.email,
+    fullName: row.full_name,
+    department: row.department,
+    role: row.role,
+    profileType: row.profile_type,
+    createdAt: row.created_at,
+  };
+}
+
+export function findUserByIdentifier(
+  identifier: string
+): (DbUser & { passwordHash: string }) | null {
+  const normalized = identifier.trim().toLowerCase();
+  const row = db
+    .prepare(
+      `SELECT id, username, email, full_name, department, role, profile_type, password_hash, created_at
+       FROM users WHERE lower(email) = ? OR lower(username) = ?`
+    )
+    .get(normalized, normalized) as
+    | {
+        id: string;
+        username: string;
+        email: string;
+        full_name: string;
+        department: string;
+        role: AppRole;
+        profile_type: UserProfileType;
+        password_hash: string;
+        created_at: string;
+      }
+    | undefined;
+
+  if (!row) return null;
+  return {
+    ...mapUserRow(row),
+    passwordHash: row.password_hash,
+  };
+}
+
+export function findUserByEmail(
+  email: string
+): (DbUser & { passwordHash: string }) | null {
+  return findUserByIdentifier(email);
+}
+
+export function findUserById(id: string): DbUser | null {
+  const row = db
+    .prepare(
+      `SELECT id, username, email, full_name, department, role, profile_type, created_at
+       FROM users WHERE id = ?`
+    )
+    .get(id) as
+    | {
+        id: string;
+        username: string;
+        email: string;
+        full_name: string;
+        department: string;
+        role: AppRole;
+        profile_type: UserProfileType;
+        created_at: string;
+      }
+    | undefined;
+
+  return row ? mapUserRow(row) : null;
+}
+
+export function listAllUsers(limit = 200): DbUser[] {
+  const rows = db
+    .prepare(
+      `SELECT id, username, email, full_name, department, role, profile_type, created_at
+       FROM users
+       ORDER BY CASE role
+         WHEN 'tenantadmin' THEN 0
+         WHEN 'admin' THEN 1
+         WHEN 'viewer' THEN 2
+         ELSE 3
+       END, created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<{
+    id: string;
+    username: string;
+    email: string;
+    full_name: string;
+    department: string;
+    role: AppRole;
+    profile_type: UserProfileType;
+    created_at: string;
+  }>;
+
+  return rows.map(mapUserRow);
+}
+
+export function createUser(input: {
+  username?: string;
+  email: string;
+  fullName: string;
+  department: string;
+  role: AppRole;
+  profileType?: UserProfileType;
+  password: string;
+}): DbUser {
+  const id = crypto.randomUUID();
+  const email = input.email.trim().toLowerCase();
+  const username = (input.username?.trim() || email).toLowerCase();
+  const profileType: UserProfileType =
+    input.profileType ?? (input.role === 'visitor' ? 'visitor' : 'staff');
+  const createdAt = new Date().toISOString();
+  const passwordHash = hashPassword(input.password);
+
+  db.prepare(
+    `INSERT INTO users (id, username, email, full_name, department, role, profile_type, password_hash, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    username,
+    email,
+    input.fullName.trim(),
+    input.department.trim(),
+    input.role,
+    profileType,
+    passwordHash,
+    createdAt
+  );
+
+  return {
+    id,
+    username,
+    email,
+    fullName: input.fullName.trim(),
+    department: input.department.trim(),
+    role: input.role,
+    profileType,
+    createdAt,
+  };
+}
+
+export function updateUserRoleAndProfile(
+  id: string,
+  role: AppRole,
+  profileType: UserProfileType
+): DbUser | null {
+  db.prepare(`UPDATE users SET role = ?, profile_type = ? WHERE id = ?`).run(
+    role,
+    profileType,
+    id
+  );
+  return findUserById(id);
+}
+
+export function resetUserPasswordAndProfile(input: {
+  userId: string;
+  password: string;
+  role?: AppRole;
+  profileType?: UserProfileType;
+}): DbUser | null {
+  const existing = findUserById(input.userId);
+  if (!existing) return null;
+  const passwordHash = hashPassword(input.password);
+  const nextRole = input.role ?? existing.role;
+  const nextProfile = input.profileType ?? existing.profileType;
+  db.prepare(
+    `UPDATE users SET password_hash = ?, role = ?, profile_type = ? WHERE id = ?`
+  ).run(passwordHash, nextRole, nextProfile, input.userId);
+  return findUserById(input.userId);
+}
+
+export function upsertEnvAdminUser(email: string, password: string): DbUser {
+  const normalized = email.trim().toLowerCase();
+  const existing = findUserByEmail(normalized);
+  const passwordHash = hashPassword(password);
+  if (existing) {
+    db.prepare(
+      `UPDATE users SET role = 'tenantadmin', profile_type = 'staff', password_hash = ? WHERE id = ?`
+    ).run(passwordHash, existing.id);
+    return {
+      id: existing.id,
+      username: existing.username,
+      email: existing.email,
+      fullName: existing.fullName,
+      department: existing.department,
+      role: 'tenantadmin',
+      profileType: 'staff',
+      createdAt: existing.createdAt,
+    };
+  }
+  return createUser({
+    username: normalized,
+    email: normalized,
+    fullName: 'STJ Tenant Admin',
+    department: 'Embedded R&D (Okhla HQ)',
+    role: 'tenantadmin',
+    profileType: 'staff',
+    password,
+  });
+}
+
+/* ========================================================================
+ * JWT Session Store & FAPI 3.0 Idempotency Ledger
+ * ====================================================================== */
+
+export function registerSessionJti(
+  jti: string,
+  userId: string,
+  expiresAtIso: string
+): void {
+  db.prepare(`DELETE FROM sessions WHERE expires_at <= ?`).run(new Date().toISOString());
+  db.prepare(
+    `INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
+     VALUES (?, ?, ?, ?)`
+  ).run(hashSessionToken(jti), userId, expiresAtIso, new Date().toISOString());
+}
+
+export function getUserByActiveSessionJti(jti: string): DbUser | null {
+  if (!jti) return null;
+  const tokenHash = hashSessionToken(jti);
+  const now = new Date().toISOString();
+  const row = db
+    .prepare(
+      `SELECT u.id, u.username, u.email, u.full_name, u.department, u.role, u.profile_type, u.created_at
+       FROM sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ? AND s.expires_at > ?`
+    )
+    .get(tokenHash, now) as
+    | {
+        id: string;
+        username: string;
+        email: string;
+        full_name: string;
+        department: string;
+        role: AppRole;
+        profile_type: UserProfileType;
+        created_at: string;
+      }
+    | undefined;
+
+  return row ? mapUserRow(row) : null;
+}
+
+export function deleteSessionByJti(jti: string): void {
+  if (!jti) return;
+  db.prepare(`DELETE FROM sessions WHERE token_hash = ?`).run(hashSessionToken(jti));
+}
+
+export function getIdempotentResponse(
+  key: string,
+  method: string,
+  reqPath: string,
+  userId: string
+): { statusCode: number; body: Record<string, unknown> } | null {
+  const row = db
+    .prepare(
+      `SELECT status_code, response_json
+       FROM idempotency_keys
+       WHERE key = ? AND method = ? AND path = ? AND user_id = ?`
+    )
+    .get(key, method, reqPath, userId) as
+    | { status_code: number; response_json: string }
+    | undefined;
+  if (!row) return null;
+  try {
+    return {
+      statusCode: row.status_code,
+      body: JSON.parse(row.response_json) as Record<string, unknown>,
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function saveIdempotentResponse(
+  key: string,
+  method: string,
+  reqPath: string,
+  userId: string,
+  statusCode: number,
+  body: Record<string, unknown>
+): void {
+  db.prepare(
+    `INSERT OR IGNORE INTO idempotency_keys (key, method, path, user_id, status_code, response_json, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  ).run(key, method, reqPath, userId, statusCode, JSON.stringify(body), new Date().toISOString());
+}
+
+export function listEmployeeMedia(limit = 100): DbEmployeeMedia[] {
+  const rows = db
+    .prepare(
+      `SELECT id, user_id, title, uploader_name, department, media_type,
+              file_name, mime_type, file_size_bytes, caption, media_data_url, created_at
+       FROM employee_media
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<{
+    id: string;
+    user_id: string | null;
+    title: string;
+    uploader_name: string;
+    department: string;
+    media_type: 'photo' | 'video' | 'other';
+    file_name: string;
+    mime_type: string;
+    file_size_bytes: number;
+    caption: string;
+    media_data_url: string;
+    created_at: string;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    title: row.title,
+    uploaderName: row.uploader_name,
+    department: row.department,
+    mediaType: row.media_type,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSizeBytes: row.file_size_bytes,
+    caption: row.caption,
+    mediaUrl: row.media_data_url,
+    createdAt: row.created_at,
+  }));
+}
+
+export function insertEmployeeMedia(record: DbEmployeeMedia): DbEmployeeMedia {
+  db.prepare(
+    `INSERT INTO employee_media (
+       id, user_id, title, uploader_name, department, media_type,
+       file_name, mime_type, file_size_bytes, caption, media_data_url, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.userId,
+    record.title,
+    record.uploaderName,
+    record.department,
+    record.mediaType,
+    record.fileName,
+    record.mimeType,
+    record.fileSizeBytes,
+    record.caption,
+    record.mediaUrl,
+    record.createdAt
+  );
+  return record;
+}
+
+export function findEmployeeMediaById(id: string): { id: string; userId: string | null } | null {
+  const row = db
+    .prepare(`SELECT id, user_id FROM employee_media WHERE id = ?`)
+    .get(id) as { id: string; user_id: string | null } | undefined;
+  if (!row) return null;
+  return { id: row.id, userId: row.user_id };
+}
+
+export function deleteEmployeeMediaById(id: string): boolean {
+  const result = db.prepare(`DELETE FROM employee_media WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+export function insertSubmission(record: DbSubmissionRecord): DbSubmissionRecord {
+  db.prepare(
+    `INSERT INTO submissions (reference_id, type, payload_json, created_at)
+     VALUES (?, ?, ?, ?)`
+  ).run(record.referenceId, record.type, JSON.stringify(record.payload), record.createdAt);
+  return record;
+}
+
+export function listSubmissions(limit = 200): DbSubmissionRecord[] {
+  const rows = db
+    .prepare(
+      `SELECT reference_id, type, payload_json, created_at
+       FROM submissions
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<{
+    reference_id: string;
+    type: string;
+    payload_json: string;
+    created_at: string;
+  }>;
+
+  return rows.map((row) => {
+    let parsed: Record<string, unknown> = {};
+    try {
+      parsed = JSON.parse(row.payload_json) as Record<string, unknown>;
+    } catch {
+      parsed = {};
+    }
+    return {
+      referenceId: row.reference_id,
+      type: row.type,
+      createdAt: row.created_at,
+      payload: parsed,
+    };
+  });
+}
+
+export function listVacancies(includeClosed: boolean, limit = 100): DbVacancy[] {
+  const sql = includeClosed
+    ? `SELECT id, user_id, posted_by, title, department, locations, employment_type,
+              experience, description, status, created_at, closed_at
+       FROM vacancies
+       ORDER BY CASE WHEN status = 'open' THEN 0 ELSE 1 END, created_at DESC
+       LIMIT ?`
+    : `SELECT id, user_id, posted_by, title, department, locations, employment_type,
+              experience, description, status, created_at, closed_at
+       FROM vacancies
+       WHERE status = 'open'
+       ORDER BY created_at DESC
+       LIMIT ?`;
+
+  const rows = db.prepare(sql).all(limit) as Array<{
+    id: string;
+    user_id: string | null;
+    posted_by: string;
+    title: string;
+    department: string;
+    locations: string;
+    employment_type: string;
+    experience: string;
+    description: string;
+    status: 'open' | 'closed';
+    created_at: string;
+    closed_at: string | null;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    userId: row.user_id,
+    postedBy: row.posted_by,
+    title: row.title,
+    department: row.department,
+    locations: row.locations,
+    employmentType: row.employment_type,
+    experience: row.experience,
+    description: row.description,
+    status: row.status,
+    createdAt: row.created_at,
+    closedAt: row.closed_at,
+  }));
+}
+
+export function insertVacancy(record: DbVacancy): DbVacancy {
+  db.prepare(
+    `INSERT INTO vacancies (
+       id, user_id, posted_by, title, department, locations,
+       employment_type, experience, description, status, created_at, closed_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.userId,
+    record.postedBy,
+    record.title,
+    record.department,
+    record.locations,
+    record.employmentType,
+    record.experience,
+    record.description,
+    record.status,
+    record.createdAt,
+    record.closedAt
+  );
+  return record;
+}
+
+export function findVacancyById(id: string): DbVacancy | null {
+  const row = db
+    .prepare(
+      `SELECT id, user_id, posted_by, title, department, locations, employment_type,
+              experience, description, status, created_at, closed_at
+       FROM vacancies WHERE id = ?`
+    )
+    .get(id) as
+    | {
+        id: string;
+        user_id: string | null;
+        posted_by: string;
+        title: string;
+        department: string;
+        locations: string;
+        employment_type: string;
+        experience: string;
+        description: string;
+        status: 'open' | 'closed';
+        created_at: string;
+        closed_at: string | null;
+      }
+    | undefined;
+
+  if (!row) return null;
+  return {
+    id: row.id,
+    userId: row.user_id,
+    postedBy: row.posted_by,
+    title: row.title,
+    department: row.department,
+    locations: row.locations,
+    employmentType: row.employment_type,
+    experience: row.experience,
+    description: row.description,
+    status: row.status,
+    createdAt: row.created_at,
+    closedAt: row.closed_at,
+  };
+}
+
+export function updateVacancyStatus(
+  id: string,
+  status: 'open' | 'closed'
+): DbVacancy | null {
+  const closedAt = status === 'closed' ? new Date().toISOString() : null;
+  db.prepare(`UPDATE vacancies SET status = ?, closed_at = ? WHERE id = ?`).run(
+    status,
+    closedAt,
+    id
+  );
+  return findVacancyById(id);
+}
+
+export function deleteVacancyById(id: string): boolean {
+  const result = db.prepare(`DELETE FROM vacancies WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+/* ========================================================================
+ * Candidate Recruitment Applications, Educational Docs & Interview Calendar
+ * ====================================================================== */
+
+function mapCandidateApplicationRow(row: {
+  id: string;
+  vacancy_id: string | null;
+  role_title: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  preferred_city: string;
+  summary: string;
+  resume_file_name: string;
+  resume_mime_type: string;
+  resume_data_url: string;
+  profile_type: 'recruitment';
+  status: 'pending_hr' | 'interview_confirmed' | 'completed' | 'rejected';
+  candidate_user_id: string | null;
+  candidate_username: string;
+  confirmed_by: string;
+  hr_notes: string;
+  created_at: string;
+  confirmed_at: string | null;
+}): DbCandidateApplication {
+  return {
+    id: row.id,
+    vacancyId: row.vacancy_id,
+    roleTitle: row.role_title,
+    fullName: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    preferredCity: row.preferred_city,
+    summary: row.summary,
+    resumeFileName: row.resume_file_name,
+    resumeMimeType: row.resume_mime_type,
+    resumeDataUrl: row.resume_data_url,
+    profileType: row.profile_type,
+    status: row.status,
+    candidateUserId: row.candidate_user_id,
+    candidateUsername: row.candidate_username,
+    confirmedBy: row.confirmed_by,
+    hrNotes: row.hr_notes,
+    createdAt: row.created_at,
+    confirmedAt: row.confirmed_at,
+  };
+}
+
+export function insertCandidateApplication(
+  record: DbCandidateApplication
+): DbCandidateApplication {
+  db.prepare(
+    `INSERT INTO candidate_applications (
+       id, vacancy_id, role_title, full_name, email, phone, preferred_city,
+       summary, resume_file_name, resume_mime_type, resume_data_url, profile_type,
+       status, candidate_user_id, candidate_username, confirmed_by, hr_notes,
+       created_at, confirmed_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.vacancyId,
+    record.roleTitle,
+    record.fullName,
+    record.email,
+    record.phone,
+    record.preferredCity,
+    record.summary,
+    record.resumeFileName,
+    record.resumeMimeType,
+    record.resumeDataUrl,
+    record.profileType,
+    record.status,
+    record.candidateUserId,
+    record.candidateUsername,
+    record.confirmedBy,
+    record.hrNotes,
+    record.createdAt,
+    record.confirmedAt
+  );
+  return record;
+}
+
+export function listCandidateApplications(limit = 150): DbCandidateApplication[] {
+  const rows = db
+    .prepare(
+      `SELECT id, vacancy_id, role_title, full_name, email, phone, preferred_city,
+              summary, resume_file_name, resume_mime_type, resume_data_url, profile_type,
+              status, candidate_user_id, candidate_username, confirmed_by, hr_notes,
+              created_at, confirmed_at
+       FROM candidate_applications
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Parameters<typeof mapCandidateApplicationRow>[0]>;
+
+  return rows.map(mapCandidateApplicationRow);
+}
+
+export function findCandidateApplicationById(id: string): DbCandidateApplication | null {
+  const row = db
+    .prepare(
+      `SELECT id, vacancy_id, role_title, full_name, email, phone, preferred_city,
+              summary, resume_file_name, resume_mime_type, resume_data_url, profile_type,
+              status, candidate_user_id, candidate_username, confirmed_by, hr_notes,
+              created_at, confirmed_at
+       FROM candidate_applications WHERE id = ?`
+    )
+    .get(id) as Parameters<typeof mapCandidateApplicationRow>[0] | undefined;
+
+  return row ? mapCandidateApplicationRow(row) : null;
+}
+
+export function listCandidateApplicationsByUserId(userId: string): DbCandidateApplication[] {
+  const rows = db
+    .prepare(
+      `SELECT id, vacancy_id, role_title, full_name, email, phone, preferred_city,
+              summary, resume_file_name, resume_mime_type, resume_data_url, profile_type,
+              status, candidate_user_id, candidate_username, confirmed_by, hr_notes,
+              created_at, confirmed_at
+       FROM candidate_applications
+       WHERE candidate_user_id = ?
+       ORDER BY created_at DESC`
+    )
+    .all(userId) as Array<Parameters<typeof mapCandidateApplicationRow>[0]>;
+
+  return rows.map(mapCandidateApplicationRow);
+}
+
+export function confirmCandidateApplicationInterview(input: {
+  applicationId: string;
+  candidateUserId: string;
+  candidateUsername: string;
+  confirmedBy: string;
+  hrNotes: string;
+}): DbCandidateApplication | null {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE candidate_applications
+     SET status = 'interview_confirmed',
+         candidate_user_id = ?,
+         candidate_username = ?,
+         confirmed_by = ?,
+         hr_notes = ?,
+         confirmed_at = ?
+     WHERE id = ?`
+  ).run(
+    input.candidateUserId,
+    input.candidateUsername,
+    input.confirmedBy,
+    input.hrNotes,
+    now,
+    input.applicationId
+  );
+  return findCandidateApplicationById(input.applicationId);
+}
+
+export function insertCandidateDocument(
+  record: DbCandidateDocument
+): DbCandidateDocument {
+  db.prepare(
+    `INSERT INTO candidate_documents (
+       id, application_id, user_id, doc_category, title, file_name,
+       mime_type, file_size_bytes, file_data_url, notes, uploaded_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.applicationId,
+    record.userId,
+    record.docCategory,
+    record.title,
+    record.fileName,
+    record.mimeType,
+    record.fileSizeBytes,
+    record.fileDataUrl,
+    record.notes,
+    record.uploadedAt
+  );
+  return record;
+}
+
+export function listCandidateDocumentsByApplication(
+  applicationId: string
+): DbCandidateDocument[] {
+  const rows = db
+    .prepare(
+      `SELECT id, application_id, user_id, doc_category, title, file_name,
+              mime_type, file_size_bytes, file_data_url, notes, uploaded_at
+       FROM candidate_documents
+       WHERE application_id = ?
+       ORDER BY uploaded_at DESC`
+    )
+    .all(applicationId) as Array<{
+    id: string;
+    application_id: string;
+    user_id: string;
+    doc_category: CandidateDocCategory;
+    title: string;
+    file_name: string;
+    mime_type: string;
+    file_size_bytes: number;
+    file_data_url: string;
+    notes: string;
+    uploaded_at: string;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    applicationId: row.application_id,
+    userId: row.user_id,
+    docCategory: row.doc_category,
+    title: row.title,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSizeBytes: row.file_size_bytes,
+    fileDataUrl: row.file_data_url,
+    notes: row.notes,
+    uploadedAt: row.uploaded_at,
+  }));
+}
+
+export function listCandidateDocumentsByUser(userId: string): DbCandidateDocument[] {
+  const rows = db
+    .prepare(
+      `SELECT id, application_id, user_id, doc_category, title, file_name,
+              mime_type, file_size_bytes, file_data_url, notes, uploaded_at
+       FROM candidate_documents
+       WHERE user_id = ?
+       ORDER BY uploaded_at DESC`
+    )
+    .all(userId) as Array<{
+    id: string;
+    application_id: string;
+    user_id: string;
+    doc_category: CandidateDocCategory;
+    title: string;
+    file_name: string;
+    mime_type: string;
+    file_size_bytes: number;
+    file_data_url: string;
+    notes: string;
+    uploaded_at: string;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    applicationId: row.application_id,
+    userId: row.user_id,
+    docCategory: row.doc_category,
+    title: row.title,
+    fileName: row.file_name,
+    mimeType: row.mime_type,
+    fileSizeBytes: row.file_size_bytes,
+    fileDataUrl: row.file_data_url,
+    notes: row.notes,
+    uploadedAt: row.uploaded_at,
+  }));
+}
+
+export function findCandidateDocumentById(id: string): { id: string; userId: string } | null {
+  const row = db
+    .prepare(`SELECT id, user_id FROM candidate_documents WHERE id = ?`)
+    .get(id) as { id: string; user_id: string } | undefined;
+  return row ? { id: row.id, userId: row.user_id } : null;
+}
+
+export function deleteCandidateDocumentById(id: string): boolean {
+  const result = db.prepare(`DELETE FROM candidate_documents WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+function mapInterviewRow(row: {
+  id: string;
+  application_id: string;
+  user_id: string;
+  candidate_name: string;
+  candidate_email: string;
+  role_title: string;
+  interview_date: string;
+  interview_time: string;
+  interview_mode: 'In-Person (Okhla HQ)' | 'Video Call' | 'Regional Hub';
+  panel_notes: string;
+  status: 'scheduled' | 'rescheduled' | 'completed' | 'cancelled';
+  created_at: string;
+  updated_at: string;
+}): DbInterviewSchedule {
+  return {
+    id: row.id,
+    applicationId: row.application_id,
+    userId: row.user_id,
+    candidateName: row.candidate_name,
+    candidateEmail: row.candidate_email,
+    roleTitle: row.role_title,
+    interviewDate: row.interview_date,
+    interviewTime: row.interview_time,
+    interviewMode: row.interview_mode,
+    panelNotes: row.panel_notes,
+    status: row.status,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function upsertInterviewSchedule(
+  record: DbInterviewSchedule
+): DbInterviewSchedule {
+  const existing = db
+    .prepare(`SELECT id FROM interview_schedules WHERE application_id = ?`)
+    .get(record.applicationId) as { id: string } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE interview_schedules
+       SET interview_date = ?, interview_time = ?, interview_mode = ?,
+           panel_notes = ?, status = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(
+      record.interviewDate,
+      record.interviewTime,
+      record.interviewMode,
+      record.panelNotes,
+      record.status,
+      record.updatedAt,
+      existing.id
+    );
+    const updated = db
+      .prepare(`SELECT * FROM interview_schedules WHERE id = ?`)
+      .get(existing.id) as Parameters<typeof mapInterviewRow>[0];
+    return mapInterviewRow(updated);
+  }
+
+  db.prepare(
+    `INSERT INTO interview_schedules (
+       id, application_id, user_id, candidate_name, candidate_email,
+       role_title, interview_date, interview_time, interview_mode,
+       panel_notes, status, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.applicationId,
+    record.userId,
+    record.candidateName,
+    record.candidateEmail,
+    record.roleTitle,
+    record.interviewDate,
+    record.interviewTime,
+    record.interviewMode,
+    record.panelNotes,
+    record.status,
+    record.createdAt,
+    record.updatedAt
+  );
+  return record;
+}
+
+export function listInterviewSchedules(limit = 200): DbInterviewSchedule[] {
+  const rows = db
+    .prepare(
+      `SELECT id, application_id, user_id, candidate_name, candidate_email,
+              role_title, interview_date, interview_time, interview_mode,
+              panel_notes, status, created_at, updated_at
+       FROM interview_schedules
+       ORDER BY interview_date ASC, interview_time ASC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Parameters<typeof mapInterviewRow>[0]>;
+
+  return rows.map(mapInterviewRow);
+}
+
+export function listInterviewSchedulesByUserId(userId: string): DbInterviewSchedule[] {
+  const rows = db
+    .prepare(
+      `SELECT id, application_id, user_id, candidate_name, candidate_email,
+              role_title, interview_date, interview_time, interview_mode,
+              panel_notes, status, created_at, updated_at
+       FROM interview_schedules
+       WHERE user_id = ?
+       ORDER BY interview_date ASC, interview_time ASC`
+    )
+    .all(userId) as Array<Parameters<typeof mapInterviewRow>[0]>;
+
+  return rows.map(mapInterviewRow);
+}
+
+/* ========================================================================
+ * Visitor Pass Requests, Approvals & Confirmed Gate Passes
+ * ====================================================================== */
+
+function mapVisitorPassRow(row: {
+  id: string;
+  visitor_user_id: string | null;
+  visitor_username: string;
+  full_name: string;
+  email: string;
+  phone: string;
+  organization: string;
+  purpose_of_visit: string;
+  department_to_visit: string;
+  preferred_date: string;
+  requested_time: string;
+  visit_hours: string;
+  photo_data_url: string;
+  notes: string;
+  status: 'pending_approval' | 'approved_awaiting_submission' | 'confirmed' | 'rejected';
+  approved_by: string;
+  requested_at: string;
+  approved_at: string | null;
+  confirmed_at: string | null;
+}): DbVisitorPass {
+  return {
+    id: row.id,
+    visitorUserId: row.visitor_user_id,
+    visitorUsername: row.visitor_username,
+    fullName: row.full_name,
+    email: row.email,
+    phone: row.phone,
+    organization: row.organization,
+    purposeOfVisit: row.purpose_of_visit,
+    departmentToVisit: row.department_to_visit,
+    preferredDate: row.preferred_date,
+    requestedTime: row.requested_time,
+    visitHours: row.visit_hours,
+    photoDataUrl: row.photo_data_url,
+    notes: row.notes,
+    status: row.status,
+    approvedBy: row.approved_by,
+    requestedAt: row.requested_at,
+    approvedAt: row.approved_at,
+    confirmedAt: row.confirmed_at,
+  };
+}
+
+export function insertVisitorPass(record: DbVisitorPass): DbVisitorPass {
+  db.prepare(
+    `INSERT INTO visitor_passes (
+       id, visitor_user_id, visitor_username, full_name, email, phone, organization,
+       purpose_of_visit, department_to_visit, preferred_date, requested_time, visit_hours,
+       photo_data_url, notes, status, approved_by, requested_at, approved_at, confirmed_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.visitorUserId,
+    record.visitorUsername,
+    record.fullName,
+    record.email,
+    record.phone,
+    record.organization,
+    record.purposeOfVisit,
+    record.departmentToVisit,
+    record.preferredDate,
+    record.requestedTime,
+    record.visitHours,
+    record.photoDataUrl,
+    record.notes,
+    record.status,
+    record.approvedBy,
+    record.requestedAt,
+    record.approvedAt,
+    record.confirmedAt
+  );
+  return record;
+}
+
+export function listVisitorPasses(limit = 150): DbVisitorPass[] {
+  const rows = db
+    .prepare(`SELECT * FROM visitor_passes ORDER BY requested_at DESC LIMIT ?`)
+    .all(limit) as Array<Parameters<typeof mapVisitorPassRow>[0]>;
+  return rows.map(mapVisitorPassRow);
+}
+
+export function listVisitorPassesByUserId(userId: string): DbVisitorPass[] {
+  const rows = db
+    .prepare(`SELECT * FROM visitor_passes WHERE visitor_user_id = ? ORDER BY requested_at DESC`)
+    .all(userId) as Array<Parameters<typeof mapVisitorPassRow>[0]>;
+  return rows.map(mapVisitorPassRow);
+}
+
+export function findVisitorPassById(id: string): DbVisitorPass | null {
+  const row = db
+    .prepare(`SELECT * FROM visitor_passes WHERE id = ?`)
+    .get(id) as Parameters<typeof mapVisitorPassRow>[0] | undefined;
+  return row ? mapVisitorPassRow(row) : null;
+}
+
+export function approveVisitorPass(input: {
+  passId: string;
+  visitorUserId: string;
+  visitorUsername: string;
+  approvedBy: string;
+}): DbVisitorPass | null {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE visitor_passes
+     SET status = 'approved_awaiting_submission',
+         visitor_user_id = ?,
+         visitor_username = ?,
+         approved_by = ?,
+         approved_at = ?
+     WHERE id = ?`
+  ).run(
+    input.visitorUserId,
+    input.visitorUsername,
+    input.approvedBy,
+    now,
+    input.passId
+  );
+  return findVisitorPassById(input.passId);
+}
+
+export function rejectVisitorPass(passId: string, approvedBy: string): DbVisitorPass | null {
+  db.prepare(
+    `UPDATE visitor_passes SET status = 'rejected', approved_by = ? WHERE id = ?`
+  ).run(approvedBy, passId);
+  return findVisitorPassById(passId);
+}
+
+export function confirmVisitorPassSubmission(input: {
+  passId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  organization: string;
+  purposeOfVisit: string;
+  departmentToVisit: string;
+  preferredDate: string;
+  requestedTime: string;
+  visitHours: string;
+  photoDataUrl: string;
+  notes: string;
+}): DbVisitorPass | null {
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE visitor_passes
+     SET full_name = ?,
+         email = ?,
+         phone = ?,
+         organization = ?,
+         purpose_of_visit = ?,
+         department_to_visit = ?,
+         preferred_date = ?,
+         requested_time = ?,
+         visit_hours = ?,
+         photo_data_url = ?,
+         notes = ?,
+         status = 'confirmed',
+         confirmed_at = ?
+     WHERE id = ?`
+  ).run(
+    input.fullName,
+    input.email,
+    input.phone,
+    input.organization,
+    input.purposeOfVisit,
+    input.departmentToVisit,
+    input.preferredDate,
+    input.requestedTime,
+    input.visitHours,
+    input.photoDataUrl,
+    input.notes,
+    now,
+    input.passId
+  );
+  return findVisitorPassById(input.passId);
+}
+
+/* ========================================================================
+ * Email Dispatch Records
+ * ====================================================================== */
+
+export function insertEmailDispatch(record: DbEmailDispatch): DbEmailDispatch {
+  db.prepare(
+    `INSERT INTO email_dispatches (
+       id, category, related_id, recipient_email, recipient_name,
+       username_issued, portal_path, subject, body_preview, sent_by, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    record.id,
+    record.category,
+    record.relatedId,
+    record.recipientEmail,
+    record.recipientName,
+    record.usernameIssued,
+    record.portalPath,
+    record.subject,
+    record.bodyPreview,
+    record.sentBy,
+    record.createdAt
+  );
+  return record;
+}
+
+export function listEmailDispatches(limit = 100): DbEmailDispatch[] {
+  const rows = db
+    .prepare(
+      `SELECT id, category, related_id, recipient_email, recipient_name,
+              username_issued, portal_path, subject, body_preview, sent_by, created_at
+       FROM email_dispatches
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<{
+    id: string;
+    category: 'recruitment_interview' | 'visitor_pass';
+    related_id: string;
+    recipient_email: string;
+    recipient_name: string;
+    username_issued: string;
+    portal_path: string;
+    subject: string;
+    body_preview: string;
+    sent_by: string;
+    created_at: string;
+  }>;
+
+  return rows.map((row) => ({
+    id: row.id,
+    category: row.category,
+    relatedId: row.related_id,
+    recipientEmail: row.recipient_email,
+    recipientName: row.recipient_name,
+    usernameIssued: row.username_issued,
+    portalPath: row.portal_path,
+    subject: row.subject,
+    bodyPreview: row.body_preview,
+    sentBy: row.sent_by,
+    createdAt: row.created_at,
+  }));
+}
+
+/* ========================================================================
+ * Assessment Masters (Admin-managed dropdown data)
+ * ====================================================================== */
+
+function mapAssessmentMasterRow(row: {
+  id: string;
+  category: string;
+  code: string;
+  label: string;
+  description: string;
+  sort_order: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}): DbAssessmentMaster {
+  return {
+    id: row.id,
+    category: row.category,
+    code: row.code,
+    label: row.label,
+    description: row.description,
+    sortOrder: row.sort_order,
+    isActive: row.is_active === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listAssessmentMasters(category?: string, activeOnly = true): DbAssessmentMaster[] {
+  const sql = activeOnly
+    ? category
+      ? `SELECT id, category, code, label, description, sort_order, is_active, created_at, updated_at
+          FROM assessment_masters
+          WHERE category = ? AND is_active = 1
+          ORDER BY sort_order ASC, label ASC`
+      : `SELECT id, category, code, label, description, sort_order, is_active, created_at, updated_at
+          FROM assessment_masters
+          WHERE is_active = 1
+          ORDER BY category ASC, sort_order ASC, label ASC`
+    : category
+      ? `SELECT id, category, code, label, description, sort_order, is_active, created_at, updated_at
+          FROM assessment_masters
+          WHERE category = ?
+          ORDER BY sort_order ASC, label ASC`
+      : `SELECT id, category, code, label, description, sort_order, is_active, created_at, updated_at
+          FROM assessment_masters
+          ORDER BY category ASC, sort_order ASC, label ASC`;
+
+  const rows = category
+    ? db.prepare(sql).all(category) as Array<Parameters<typeof mapAssessmentMasterRow>[0]>
+    : db.prepare(sql).all() as Array<Parameters<typeof mapAssessmentMasterRow>[0]>;
+
+  return rows.map(mapAssessmentMasterRow);
+}
+
+export function getAssessmentMasterById(id: string): DbAssessmentMaster | null {
+  const row = db
+    .prepare(
+      `SELECT id, category, code, label, description, sort_order, is_active, created_at, updated_at
+       FROM assessment_masters WHERE id = ?`
+    )
+    .get(id) as Parameters<typeof mapAssessmentMasterRow>[0] | undefined;
+  return row ? mapAssessmentMasterRow(row) : null;
+}
+
+export function createAssessmentMaster(input: CreateAssessmentMasterInput): DbAssessmentMaster {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const isActive = input.isActive ?? true;
+  const sortOrder = input.sortOrder ?? 0;
+
+  db.prepare(
+    `INSERT INTO assessment_masters (
+       id, category, code, label, description, sort_order, is_active, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.category,
+    input.code,
+    input.label,
+    input.description ?? '',
+    sortOrder,
+    isActive ? 1 : 0,
+    now,
+    now
+  );
+  return {
+    id,
+    category: input.category,
+    code: input.code,
+    label: input.label,
+    description: input.description ?? '',
+    sortOrder,
+    isActive,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function updateAssessmentMaster(
+  id: string,
+  input: UpdateAssessmentMasterInput
+): DbAssessmentMaster | null {
+  const existing = getAssessmentMasterById(id);
+  if (!existing) return null;
+
+  const now = new Date().toISOString();
+  const fields: string[] = [];
+  const values: (string | number | null)[] = [];
+
+  if (input.category !== undefined) {
+    fields.push('category = ?');
+    values.push(input.category);
+  }
+  if (input.code !== undefined) {
+    fields.push('code = ?');
+    values.push(input.code);
+  }
+  if (input.label !== undefined) {
+    fields.push('label = ?');
+    values.push(input.label);
+  }
+  if (input.description !== undefined) {
+    fields.push('description = ?');
+    values.push(input.description);
+  }
+  if (input.sortOrder !== undefined) {
+    fields.push('sort_order = ?');
+    values.push(input.sortOrder);
+  }
+  if (input.isActive !== undefined) {
+    fields.push('is_active = ?');
+    values.push(input.isActive ? 1 : 0);
+  }
+
+  fields.push('updated_at = ?');
+  values.push(now);
+  values.push(id);
+
+  db.prepare(
+    `UPDATE assessment_masters SET ${fields.join(', ')} WHERE id = ?`
+  ).run(...values);
+
+  return getAssessmentMasterById(id);
+}
+
+export function deleteAssessmentMaster(id: string): boolean {
+  const result = db.prepare(`DELETE FROM assessment_masters WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+/* ========================================================================
+ * Self Assessments (Customer self-assessment submissions)
+ * ====================================================================== */
+
+function mapSelfAssessmentRow(row: {
+  id: string;
+  reference_id: string;
+  customer_name: string;
+  contact_person: string;
+  contact_number: string;
+  email: string;
+  company: string;
+  industry_id: string;
+  industry_label: string;
+  state_id: string;
+  state_label: string;
+  city_id: string;
+  city_label: string;
+  locations_count: number;
+  locations_mode: string;
+  location_details: string;
+  locations_json: string;
+  headcount: number;
+  headcount_by_location: string;
+  work_type: string;
+  reader_technologies: string;
+  database_platform: string;
+  has_access_control: number;
+  has_visitor_management: number;
+  has_company_attendance: number;
+  has_own_bus: number;
+  has_field_staff: number;
+  has_contract_labour: number;
+  has_canteen: number;
+  has_hrms: number;
+  has_cctv: number;
+  has_employee_verification: number;
+  deployment_model: string;
+  requirements: string;
+  remarks: string;
+  recommended_readers: number;
+  recommended_reader_type: string;
+  recommended_software: string;
+  recommended_database: string;
+  recommended_work_type: string;
+  recommendation_notes: string;
+  status: string;
+  created_at: string;
+}): DbSelfAssessment {
+  return {
+    id: row.id,
+    referenceId: row.reference_id,
+    customerName: row.customer_name,
+    contactPerson: row.contact_person,
+    contactNumber: row.contact_number,
+    email: row.email,
+    company: row.company,
+    industryId: row.industry_id,
+    industryLabel: row.industry_label,
+    stateId: row.state_id,
+    stateLabel: row.state_label,
+    cityId: row.city_id,
+    cityLabel: row.city_label,
+    locationsCount: row.locations_count,
+    locationsMode: row.locations_mode,
+    locationDetails: row.location_details,
+    locationsJson: row.locations_json,
+    headcount: row.headcount,
+    headcountByLocation: row.headcount_by_location,
+    workType: row.work_type,
+    readerTechnologies: row.reader_technologies,
+    databasePlatform: row.database_platform,
+    hasAccessControl: row.has_access_control === 1,
+    hasVisitorManagement: row.has_visitor_management === 1,
+    hasCompanyAttendance: row.has_company_attendance === 1,
+    hasOwnBus: row.has_own_bus === 1,
+    hasFieldStaff: row.has_field_staff === 1,
+    hasContractLabour: row.has_contract_labour === 1,
+    hasCanteen: row.has_canteen === 1,
+    hasHrms: row.has_hrms === 1,
+    hasCctv: row.has_cctv === 1,
+    hasEmployeeVerification: row.has_employee_verification === 1,
+    deploymentModel: row.deployment_model,
+    requirements: row.requirements,
+    remarks: row.remarks,
+    recommendedReaders: row.recommended_readers,
+    recommendedReaderType: row.recommended_reader_type,
+    recommendedSoftware: row.recommended_software,
+    recommendedDatabase: row.recommended_database,
+    recommendedWorkType: row.recommended_work_type,
+    recommendationNotes: row.recommendation_notes,
+    status: row.status,
+    createdAt: row.created_at,
+  };
+}
+
+export function submitSelfAssessment(input: SubmitSelfAssessmentInput): DbSelfAssessment {
+  const id = crypto.randomUUID();
+  const referenceId = `SAV-ASSESS-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  const now = new Date().toISOString();
+
+  const locationsCount = Math.max(1, Number(input.locationsCount) || 1);
+  const headcount = Math.max(0, Number(input.headcount) || 0);
+
+  const locationsMode = input.locationsMode || (locationsCount > 1 ? 'multi' : 'single');
+  const locationDetails = input.locationDetails ?? '';
+  const locationsJson = input.locationsJson ?? '[]';
+  const headcountByLocation = input.headcountByLocation ?? '';
+  const readerTechnologies = input.readerTechnologies ?? '';
+  const databasePlatform = input.databasePlatform ?? '';
+  const deploymentModel = input.deploymentModel ?? 'onprem';
+  const remarks = input.remarks ?? '';
+
+  const {
+    recommendedReaders,
+    recommendedReaderType,
+    recommendedSoftware,
+    recommendedDatabase,
+    recommendedWorkType,
+    recommendationNotes,
+  } = computeRecommendation({
+    locationsCount,
+    locationsMode,
+    headcount,
+    workType: input.workType ?? '',
+    readerTechnologies,
+    databasePlatform,
+    industry: input.industryLabel ?? '',
+    requirements: input.requirements ?? '',
+    hasAccessControl: input.hasAccessControl ?? false,
+    hasVisitorManagement: input.hasVisitorManagement ?? false,
+    hasCompanyAttendance: input.hasCompanyAttendance ?? false,
+    hasOwnBus: input.hasOwnBus ?? false,
+    hasFieldStaff: input.hasFieldStaff ?? false,
+    hasContractLabour: input.hasContractLabour ?? false,
+    hasCanteen: input.hasCanteen ?? false,
+    hasHrms: input.hasHrms ?? false,
+    hasCctv: input.hasCctv ?? false,
+    hasEmployeeVerification: input.hasEmployeeVerification ?? false,
+    deploymentModel,
+    remarks,
+  });
+
+  db.prepare(
+    `INSERT INTO self_assessments (
+       id, reference_id, customer_name, contact_person, contact_number, email,
+       company, industry_id, industry_label, state_id, state_label, city_id,
+       city_label, locations_count, locations_mode, location_details, locations_json, headcount,
+       headcount_by_location, work_type, reader_technologies, database_platform,
+       has_access_control, has_visitor_management, has_company_attendance,
+       has_own_bus, has_field_staff, has_contract_labour, has_canteen,
+       has_hrms, has_cctv, has_employee_verification, deployment_model,
+       requirements, remarks,
+       recommended_readers, recommended_reader_type, recommended_software,
+       recommended_database, recommended_work_type, recommendation_notes,
+       status, created_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    referenceId,
+    input.customerName,
+    input.contactPerson,
+    input.contactNumber,
+    input.email,
+    input.company ?? '',
+    input.industryId ?? '',
+    input.industryLabel ?? '',
+    input.stateId ?? '',
+    input.stateLabel ?? '',
+    input.cityId ?? '',
+    input.cityLabel ?? '',
+    locationsCount,
+    locationsMode,
+    locationDetails,
+    locationsJson,
+    headcount,
+    headcountByLocation,
+    input.workType ?? '',
+    readerTechnologies,
+    databasePlatform,
+    input.hasAccessControl ?? false ? 1 : 0,
+    input.hasVisitorManagement ?? false ? 1 : 0,
+    input.hasCompanyAttendance ?? false ? 1 : 0,
+    input.hasOwnBus ?? false ? 1 : 0,
+    input.hasFieldStaff ?? false ? 1 : 0,
+    input.hasContractLabour ?? false ? 1 : 0,
+    input.hasCanteen ?? false ? 1 : 0,
+    input.hasHrms ?? false ? 1 : 0,
+    input.hasCctv ?? false ? 1 : 0,
+    input.hasEmployeeVerification ?? false ? 1 : 0,
+    deploymentModel,
+    input.requirements ?? '',
+    remarks,
+    recommendedReaders,
+    recommendedReaderType,
+    recommendedSoftware,
+    recommendedDatabase,
+    recommendedWorkType,
+    recommendationNotes,
+    'submitted',
+    now
+  );
+
+  return {
+    id,
+    referenceId,
+    customerName: input.customerName,
+    contactPerson: input.contactPerson,
+    contactNumber: input.contactNumber,
+    email: input.email,
+    company: input.company ?? '',
+    industryId: input.industryId ?? '',
+    industryLabel: input.industryLabel ?? '',
+    stateId: input.stateId ?? '',
+    stateLabel: input.stateLabel ?? '',
+    cityId: input.cityId ?? '',
+    cityLabel: input.cityLabel ?? '',
+    locationsCount,
+    locationsMode,
+    locationDetails,
+    locationsJson,
+    headcount,
+    headcountByLocation,
+    workType: input.workType ?? '',
+    readerTechnologies,
+    databasePlatform,
+    hasAccessControl: input.hasAccessControl ?? false,
+    hasVisitorManagement: input.hasVisitorManagement ?? false,
+    hasCompanyAttendance: input.hasCompanyAttendance ?? false,
+    hasOwnBus: input.hasOwnBus ?? false,
+    hasFieldStaff: input.hasFieldStaff ?? false,
+    hasContractLabour: input.hasContractLabour ?? false,
+    hasCanteen: input.hasCanteen ?? false,
+    hasHrms: input.hasHrms ?? false,
+    hasCctv: input.hasCctv ?? false,
+    hasEmployeeVerification: input.hasEmployeeVerification ?? false,
+    deploymentModel,
+    requirements: input.requirements ?? '',
+    remarks,
+    recommendedReaders,
+    recommendedReaderType,
+    recommendedSoftware,
+    recommendedDatabase,
+    recommendedWorkType,
+    recommendationNotes,
+    status: 'submitted',
+    createdAt: now,
+  };
+}
+
+export function listSelfAssessments(limit = 200): DbSelfAssessment[] {
+  const rows = db
+    .prepare(
+      `SELECT id, reference_id, customer_name, contact_person, contact_number, email,
+              company, industry_id, industry_label, state_id, state_label, city_id,
+              city_label, locations_count, locations_mode, location_details, locations_json, headcount,
+              headcount_by_location, work_type, reader_technologies, database_platform,
+              has_access_control, has_visitor_management, has_company_attendance,
+              has_own_bus, has_field_staff, has_contract_labour, has_canteen,
+              has_hrms, has_cctv, has_employee_verification, deployment_model,
+              requirements, remarks,
+              recommended_readers, recommended_reader_type, recommended_software,
+              recommended_database, recommended_work_type, recommendation_notes,
+              status, created_at
+       FROM self_assessments
+       ORDER BY created_at DESC
+       LIMIT ?`
+    )
+    .all(limit) as Array<Parameters<typeof mapSelfAssessmentRow>[0]>;
+
+  return rows.map(mapSelfAssessmentRow);
+}
+
+export function getSelfAssessmentById(id: string): DbSelfAssessment | null {
+  const row = db
+    .prepare(
+      `SELECT id, reference_id, customer_name, contact_person, contact_number, email,
+              company, industry_id, industry_label, state_id, state_label, city_id,
+              city_label, locations_count, locations_mode, location_details, locations_json, headcount,
+              headcount_by_location, work_type, reader_technologies, database_platform,
+              has_access_control, has_visitor_management, has_company_attendance,
+              has_own_bus, has_field_staff, has_contract_labour, has_canteen,
+              has_hrms, has_cctv, has_employee_verification, deployment_model,
+              requirements, remarks,
+              recommended_readers, recommended_reader_type, recommended_software,
+              recommended_database, recommended_work_type, recommendation_notes,
+              status, created_at
+       FROM self_assessments WHERE id = ?`
+    )
+    .get(id) as Parameters<typeof mapSelfAssessmentRow>[0] | undefined;
+  return row ? mapSelfAssessmentRow(row) : null;
+}
+
+function computeRecommendation(input: {
+  locationsCount: number;
+  locationsMode: string;
+  headcount: number;
+  workType: string;
+  readerTechnologies: string;
+  databasePlatform: string;
+  industry: string;
+  requirements: string;
+  hasAccessControl: boolean;
+  hasVisitorManagement: boolean;
+  hasCompanyAttendance: boolean;
+  hasOwnBus: boolean;
+  hasFieldStaff: boolean;
+  hasContractLabour: boolean;
+  hasCanteen: boolean;
+  hasHrms: boolean;
+  hasCctv: boolean;
+  hasEmployeeVerification: boolean;
+  deploymentModel: string;
+  remarks: string;
+}): {
+  recommendedReaders: number;
+  recommendedReaderType: string;
+  recommendedSoftware: string;
+  recommendedDatabase: string;
+  recommendedWorkType: string;
+  recommendationNotes: string;
+} {
+  const {
+    locationsCount,
+    locationsMode,
+    headcount,
+    workType,
+    readerTechnologies,
+    databasePlatform,
+    industry,
+    requirements,
+    hasAccessControl,
+    hasVisitorManagement,
+    hasCompanyAttendance,
+    hasOwnBus,
+    hasFieldStaff,
+    hasContractLabour,
+    hasCanteen,
+    hasHrms,
+    hasCctv,
+    hasEmployeeVerification,
+    deploymentModel,
+    remarks,
+  } = input;
+  const q = `${workType} ${readerTechnologies} ${databasePlatform} ${industry} ${requirements} ${remarks}`.toLowerCase();
+
+  // Readers: 1 per location minimum, plus 1 per ~60 headcount per location
+  const readersPerLocation = Math.max(1, Math.ceil(headcount / 60));
+  const recommendedReaders = locationsCount * readersPerLocation;
+
+  // Reader type by technology selection
+  let recommendedReaderType = 'FT2xx / FT3xx Face + Smart Card';
+  const techs = readerTechnologies.toLowerCase();
+  if (techs.includes('industrial') || techs.includes('ip65') || techs.includes('rugged') || q.includes('mine') || q.includes('cement') || q.includes('steel')) {
+    recommendedReaderType = 'SAVIOR Industrial Reader (MB / MX)';
+  } else if (techs.includes('fingerprint') || q.includes('88xx') || q.includes('89xx')) {
+    recommendedReaderType = '88xx / 89xx Fingerprint + Card';
+  } else if (techs.includes('smart card') || techs.includes('mifare') || q.includes('78xx') || q.includes('79xx') || q.includes('turnstile')) {
+    recommendedReaderType = '78xx / 79xx Smart Card';
+  } else if (techs.includes('face') || techs.includes('ft2xx') || techs.includes('ft3xx')) {
+    recommendedReaderType = 'FT2xx / FT3xx Face + Smart Card';
+  } else if (techs.includes('all')) {
+    recommendedReaderType = 'Multi-Technology (Face + Fingerprint + Smart Card)';
+  }
+
+  // Software recommendation based on required modules
+  const softwareParts: string[] = [];
+  if (hasCompanyAttendance || q.includes('attendance') || q.includes('time office')) softwareParts.push('Time & Attendance');
+  if (hasAccessControl || q.includes('access control') || q.includes('gate')) softwareParts.push('Access Control');
+  if (hasVisitorManagement || q.includes('visitor')) softwareParts.push('Visitor Management');
+  if (hasContractLabour || q.includes('clms') || q.includes('contract labour')) softwareParts.push('Contract Labour (CLMS)');
+  if (hasCanteen || q.includes('canteen')) softwareParts.push('Canteen Management');
+  if (hasHrms || q.includes('hrms') || q.includes('payroll') || q.includes('talent') || q.includes('hire')) softwareParts.push('HRMS & Payroll');
+  if (hasCctv || q.includes('cctv') || q.includes('surveillance')) softwareParts.push('CCTV Monitoring');
+  if (hasEmployeeVerification || q.includes('verification') || q.includes('employee verification')) softwareParts.push('Employee Verification');
+  if (hasOwnBus || hasFieldStaff || q.includes('fleet') || q.includes('bus')) softwareParts.push('Fleet Management');
+  if (q.includes('mobile') || q.includes('hrms') || q.includes('gps') || q.includes('payslip')) softwareParts.push('SAVIOR Copilot for HRMS (Mobile)');
+  let recommendedSoftware = softwareParts.length > 0 ? softwareParts.join(' + ') : 'Time & Attendance + Workforce';
+  if (softwareParts.length >= 4 || q.includes('full suite') || q.includes('8-app')) {
+    recommendedSoftware = 'Full ZTA 8-App Suite';
+  }
+
+  // Database recommendation
+  let recommendedDatabase = databasePlatform || 'Cloud SQL (Azure SQL)';
+  if (!databasePlatform) {
+    if (q.includes('oracle') || q.includes('mssql') || q.includes('sql server')) {
+      recommendedDatabase = databasePlatform || 'On-Premises SQL Server';
+    } else if (q.includes('on-prem') || q.includes('air-gap') || q.includes('private dc')) {
+      recommendedDatabase = 'On-Premises SQL Server';
+    } else if (q.includes('sap') || q.includes('hana')) {
+      recommendedDatabase = 'SAP HANA';
+    } else if (q.includes('no database') || q.includes('none')) {
+      recommendedDatabase = 'No Database (File-based)';
+    } else {
+      recommendedDatabase = 'Cloud SQL (Azure SQL)';
+    }
+  }
+
+  // Deployment model
+  const recommendedDeployment = deploymentModel || 'onprem';
+
+  const modules = [
+    hasCompanyAttendance ? 'Company Attendance' : null,
+    hasAccessControl ? 'Access Control' : null,
+    hasVisitorManagement ? 'Visitor Management' : null,
+    hasCanteen ? 'Canteen Management' : null,
+    hasHrms ? 'HRMS & Payroll' : null,
+    hasCctv ? 'CCTV Monitoring' : null,
+    hasEmployeeVerification ? 'Employee Verification' : null,
+    hasOwnBus ? 'Company Bus / Fleet' : null,
+    hasFieldStaff ? 'Field Staff Tracking' : null,
+    hasContractLabour ? 'Contract Labour' : null,
+  ].filter(Boolean).join(', ') || 'Time & Attendance';
+
+  const notes = `Recommended ${recommendedReaders} reader(s) across ${locationsCount} location(s) (${locationsMode}) for ${headcount} headcount. Reader tech: ${recommendedReaderType}. Modules: ${modules}. Database: ${recommendedDatabase}. Deployment: ${recommendedDeployment}. Industry: ${industry || 'Not specified'}. ${remarks ? `Remarks: ${remarks}` : ''}`;
+
+  return {
+    recommendedReaders,
+    recommendedReaderType,
+    recommendedSoftware,
+    recommendedDatabase,
+    recommendedWorkType: modules,
+    recommendationNotes: notes,
+  };
+}
+
+/* ========================================================================
+ * Settings, Users Delete, & Leadership Team
+ * ====================================================================== */
+
+export function deleteUserById(id: string): boolean {
+  const result = db.prepare(`DELETE FROM users WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+export function getSettingMap(prefix = ''): Record<string, string> {
+  const rows = db
+    .prepare(`SELECT key, value FROM app_meta WHERE key LIKE ?`)
+    .all(`${prefix}%`) as Array<{ key: string; value: string }>;
+  const result: Record<string, string> = {};
+  for (const row of rows) {
+    const k = prefix ? row.key.slice(prefix.length) : row.key;
+    result[k] = row.value;
+  }
+  return result;
+}
+
+export function setSettingsMap(entries: Record<string, string>): void {
+  const stmt = db.prepare(
+    `INSERT INTO app_meta (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value`
+  );
+  for (const [key, value] of Object.entries(entries)) {
+    stmt.run(key, value);
+  }
+}
+
+export interface DbLeadershipMember {
+  id: string;
+  name: string;
+  title: string;
+  category: 'board' | 'executive' | 'management';
+  categoryLabel: string;
+  message: string;
+  photoUrl: string;
+  videoUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function getLeadershipCategoryLabel(category: 'board' | 'executive' | 'management'): string {
+  if (category === 'board') return 'Board of Directors';
+  if (category === 'management') return 'Management';
+  return 'Executive Team';
+}
+
+function mapLeadershipRow(row: {
+  id: string;
+  name: string;
+  title: string;
+  category: string;
+  message: string;
+  photo_url: string;
+  video_url: string;
+  sort_order: number;
+  is_active: number;
+  created_at: string;
+  updated_at: string;
+}): DbLeadershipMember {
+  const cat =
+    row.category === 'board' || row.category === 'management' ? row.category : 'executive';
+  return {
+    id: row.id,
+    name: row.name,
+    title: row.title,
+    category: cat,
+    categoryLabel: getLeadershipCategoryLabel(cat),
+    message: row.message,
+    photoUrl: row.photo_url,
+    videoUrl: row.video_url,
+    sortOrder: row.sort_order,
+    isActive: row.is_active === 1,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listLeadershipMembers(): DbLeadershipMember[] {
+  const rows = db
+    .prepare(
+      `SELECT id, name, title, category, message, photo_url, video_url, sort_order, is_active, created_at, updated_at
+       FROM leadership_team
+       ORDER BY sort_order ASC, created_at ASC`
+    )
+    .all() as Array<Parameters<typeof mapLeadershipRow>[0]>;
+  return rows.map(mapLeadershipRow);
+}
+
+export function upsertLeadershipMember(input: {
+  id?: string;
+  name: string;
+  title: string;
+  category: string;
+  message: string;
+  photoUrl: string;
+  videoUrl: string;
+  sortOrder: number;
+  isActive: boolean;
+}): DbLeadershipMember {
+  const now = new Date().toISOString();
+  const active = input.isActive ? 1 : 0;
+  const category =
+    input.category === 'board' || input.category === 'management' ? input.category : 'executive';
+
+  if (!input.id) {
+    const id = crypto.randomUUID();
+    db.prepare(
+      `INSERT INTO leadership_team (id, name, title, category, message, photo_url, video_url, sort_order, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      id,
+      input.name,
+      input.title,
+      category,
+      input.message,
+      input.photoUrl,
+      input.videoUrl,
+      input.sortOrder,
+      active,
+      now,
+      now
+    );
+    const created = db
+      .prepare(`SELECT * FROM leadership_team WHERE id = ?`)
+      .get(id) as Parameters<typeof mapLeadershipRow>[0];
+    return mapLeadershipRow(created);
+  }
+
+  db.prepare(
+    `UPDATE leadership_team
+     SET name = ?, title = ?, category = ?, message = ?, photo_url = ?, video_url = ?, sort_order = ?, is_active = ?, updated_at = ?
+     WHERE id = ?`
+  ).run(
+    input.name,
+    input.title,
+    category,
+    input.message,
+    input.photoUrl,
+    input.videoUrl,
+    input.sortOrder,
+    active,
+    now,
+    input.id
+  );
+  const updated = db
+    .prepare(`SELECT * FROM leadership_team WHERE id = ?`)
+    .get(input.id) as Parameters<typeof mapLeadershipRow>[0] | undefined;
+  if (!updated) {
+    throw new Error(`Leadership member not found: ${input.id}`);
+  }
+  return mapLeadershipRow(updated);
+}
+
+export function deleteLeadershipMember(id: string): boolean {
+  const result = db.prepare(`DELETE FROM leadership_team WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+/* ========================================================================
+ * AI Copilot Custom Knowledge Base (Admin-defined Q&A — Key-Free Engine)
+ * ====================================================================== */
+
+export type CopilotQaMode = 'all-in-one' | 'recommend' | 'demo' | 'amc';
+
+export interface DbCopilotQa {
+  id: string;
+  question: string;
+  answer: string;
+  keywords: string;
+  category: string;
+  mode: CopilotQaMode;
+  sortOrder: number;
+  isActive: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCopilotQaInput {
+  question: string;
+  answer: string;
+  keywords?: string;
+  category?: string;
+  mode?: CopilotQaMode;
+  sortOrder?: number;
+  isActive?: boolean;
+  createdBy?: string;
+}
+
+export interface UpdateCopilotQaInput {
+  question?: string;
+  answer?: string;
+  keywords?: string;
+  category?: string;
+  mode?: CopilotQaMode;
+  sortOrder?: number;
+  isActive?: boolean;
+}
+
+function normalizeCopilotMode(raw: string | undefined): CopilotQaMode {
+  if (raw === 'recommend' || raw === 'demo' || raw === 'amc') return raw;
+  return 'all-in-one';
+}
+
+function mapCopilotQaRow(row: {
+  id: string;
+  question: string;
+  answer: string;
+  keywords: string;
+  category: string;
+  mode: string;
+  sort_order: number;
+  is_active: number;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}): DbCopilotQa {
+  return {
+    id: row.id,
+    question: row.question,
+    answer: row.answer,
+    keywords: row.keywords,
+    category: row.category,
+    mode: normalizeCopilotMode(row.mode),
+    sortOrder: row.sort_order,
+    isActive: row.is_active === 1,
+    createdBy: row.created_by,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
+export function listCopilotQas(activeOnly = false): DbCopilotQa[] {
+  const sql = activeOnly
+    ? `SELECT id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+       FROM copilot_qas
+       WHERE is_active = 1
+       ORDER BY sort_order ASC, updated_at DESC`
+    : `SELECT id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+       FROM copilot_qas
+       ORDER BY sort_order ASC, updated_at DESC`;
+  const rows = db.prepare(sql).all() as Array<Parameters<typeof mapCopilotQaRow>[0]>;
+  return rows.map(mapCopilotQaRow);
+}
+
+export function getCopilotQaById(id: string): DbCopilotQa | null {
+  const row = db
+    .prepare(
+      `SELECT id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+       FROM copilot_qas WHERE id = ?`
+    )
+    .get(id) as Parameters<typeof mapCopilotQaRow>[0] | undefined;
+  return row ? mapCopilotQaRow(row) : null;
+}
+
+export function createCopilotQa(input: CreateCopilotQaInput): DbCopilotQa {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const isActive = input.isActive ?? true;
+  const sortOrder = Number.isFinite(input.sortOrder) ? Math.floor(Number(input.sortOrder)) : 0;
+  const mode = normalizeCopilotMode(input.mode);
+  const keywords = (input.keywords ?? '').trim();
+  const category = (input.category ?? 'general').trim() || 'general';
+  const createdBy = (input.createdBy ?? '').trim();
+
+  db.prepare(
+    `INSERT INTO copilot_qas (
+       id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.question.trim(),
+    input.answer.trim(),
+    keywords,
+    category,
+    mode,
+    sortOrder,
+    isActive ? 1 : 0,
+    createdBy,
+    now,
+    now
+  );
+
+  return {
+    id,
+    question: input.question.trim(),
+    answer: input.answer.trim(),
+    keywords,
+    category,
+    mode,
+    sortOrder,
+    isActive,
+    createdBy,
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function updateCopilotQa(id: string, input: UpdateCopilotQaInput): DbCopilotQa | null {
+  const existing = getCopilotQaById(id);
+  if (!existing) return null;
+
+  const now = new Date().toISOString();
+  const fields: string[] = [];
+  const values: (string | number)[] = [];
+
+  if (input.question !== undefined) {
+    fields.push('question = ?');
+    values.push(input.question.trim());
+  }
+  if (input.answer !== undefined) {
+    fields.push('answer = ?');
+    values.push(input.answer.trim());
+  }
+  if (input.keywords !== undefined) {
+    fields.push('keywords = ?');
+    values.push(input.keywords.trim());
+  }
+  if (input.category !== undefined) {
+    fields.push('category = ?');
+    values.push(input.category.trim() || 'general');
+  }
+  if (input.mode !== undefined) {
+    fields.push('mode = ?');
+    values.push(normalizeCopilotMode(input.mode));
+  }
+  if (input.sortOrder !== undefined && Number.isFinite(input.sortOrder)) {
+    fields.push('sort_order = ?');
+    values.push(Math.floor(Number(input.sortOrder)));
+  }
+  if (input.isActive !== undefined) {
+    fields.push('is_active = ?');
+    values.push(input.isActive ? 1 : 0);
+  }
+
+  fields.push('updated_at = ?');
+  values.push(now);
+  values.push(id);
+
+  db.prepare(`UPDATE copilot_qas SET ${fields.join(', ')} WHERE id = ?`).run(...values);
+  return getCopilotQaById(id);
+}
+
+export function deleteCopilotQa(id: string): boolean {
+  const result = db.prepare(`DELETE FROM copilot_qas WHERE id = ?`).run(id);
+  return Number(result.changes ?? 0) > 0;
+}
+
+

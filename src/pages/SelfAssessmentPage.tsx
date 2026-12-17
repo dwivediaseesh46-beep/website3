@@ -360,8 +360,8 @@ export function SelfAssessmentPage() {
         <div className="bg-surface-container-lowest border border-outline-variant rounded-2xl p-gutter-xl shadow-sm">
           <div className="flex items-center justify-between mb-gutter-lg">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-lg bg-green-100 flex items-center justify-center">
-                <span className="material-symbols-outlined text-green-600 text-title-lg">
+              <div className="w-10 h-10 rounded-lg bg-success-container flex items-center justify-center">
+                <span className="material-symbols-outlined text-success text-title-lg">
                   check_circle
                 </span>
               </div>
@@ -378,17 +378,17 @@ export function SelfAssessmentPage() {
               </div>
             </div>
             <span
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-mono-xs bg-blue-500/10 text-blue-600 border border-blue-200/50"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md font-mono text-mono-xs bg-primary/10 text-primary border border-primary/40"
             >
               <span className="material-symbols-outlined text-[10px]">info</span>
               {submitted.status}
             </span>
           </div>
 
-          <div className="bg-green-50/40 border border-green-200/50 rounded-lg p-gutter-md mb-gutter-lg">
+          <div className="bg-success-container/60 border border-success/40 rounded-lg p-gutter-md mb-gutter-lg">
             <div className="flex items-center gap-2">
-              <span className="material-symbols-outlined text-green-600">format_quote</span>
-              <span className="font-mono text-mono-sm text-green-800">
+              <span className="material-symbols-outlined text-success">format_quote</span>
+              <span className="font-mono text-mono-sm text-on-success-container">
                 Reference #{submitted.referenceId} &bull; {submitted.customerName}
               </span>
             </div>
@@ -490,8 +490,8 @@ export function SelfAssessmentPage() {
               <span className="font-mono text-mono-xs text-tertiary uppercase tracking-wider block mb-1">
                 AI Recommendation Notes
               </span>
-              <div className="bg-amber-50/40 border border-amber-200/50 rounded-lg p-gutter-md">
-                <p className="font-body text-body-sm text-amber-800 whitespace-pre-wrap">
+              <div className="bg-warning-container/60 border border-warning/40 rounded-lg p-gutter-md">
+                <p className="font-body text-body-sm text-on-warning-container whitespace-pre-wrap">
                   {submitted.recommendationNotes}
                 </p>
               </div>
@@ -523,12 +523,12 @@ export function SelfAssessmentPage() {
         <div
           className={`rounded-lg p-gutter-md mb-gutter-md flex items-center gap-3 ${
             message.type === 'success'
-              ? 'bg-green-50/50 border border-green-200/50 text-green-700'
-              : 'bg-red-50/50 border border-red-200/50 text-red-700'
+              ? 'bg-success-container/60 border border-success/40 text-on-success-container'
+              : 'bg-error-container/60 border border-error/40 text-on-error-container'
           }`}
         >
           <span className={`material-symbols-outlined ${
-            message.type === 'success' ? 'text-green-600' : 'text-red-600'
+            message.type === 'success' ? 'text-success' : 'text-error'
           }`}>{message.type === 'success' ? 'check_circle' : 'error'}</span>
           <span className="font-body text-body-md">{message.text}</span>
         </div>
@@ -900,10 +900,10 @@ function RecommendationCard({
   accent: 'blue' | 'purple' | 'teal' | 'amber';
 }) {
   const accentClasses: Record<string, string> = {
-    blue: 'bg-blue-50 border-blue-200 text-blue-600',
-    purple: 'bg-purple-50 border-purple-200 text-purple-600',
-    teal: 'bg-teal-50 border-teal-200 text-teal-600',
-    amber: 'bg-amber-50 border-amber-200 text-amber-600',
+    blue: 'bg-primary/10 border-primary/40 text-primary',
+    purple: 'bg-tertiary-container/20 border-tertiary/40 text-tertiary',
+    teal: 'bg-primary/10 border-primary/40 text-primary',
+    amber: 'bg-warning-container/60 border-warning/40 text-warning',
   };
   const cls = accentClasses[accent];
   return (

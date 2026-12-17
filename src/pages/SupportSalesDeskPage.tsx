@@ -21,6 +21,7 @@ export function SupportSalesDeskPage() {
   const [salPhone, setSalPhone] = useState('');
   const [salScale, setSalScale] = useState('1 – 5 Readers (Under 250 staff)');
   const [salNotes, setSalNotes] = useState('');
+  const [salErrors, setSalErrors] = useState<{ email?: string; phone?: string }>({});
   const [salSubmitting, setSalSubmitting] = useState(false);
   const [salSuccess, setSalSuccess] = useState<string | null>(null);
 
@@ -52,6 +53,20 @@ export function SupportSalesDeskPage() {
 
   const handleSalesSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: { email?: string; phone?: string } = {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(salEmail.trim())) {
+      errs.email = 'Enter a valid work email address.';
+    }
+    const phoneDigits = salPhone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      errs.phone = 'Enter a valid 10–15 digit phone or WhatsApp number.';
+    }
+    if (errs.email || errs.phone) {
+      setSalErrors(errs);
+      return;
+    }
+
+    setSalErrors({});
     setSalSubmitting(true);
     let ref = `SAV-SAL-${Math.floor(1000 + Math.random() * 9000)}`;
     try {
@@ -87,19 +102,19 @@ export function SupportSalesDeskPage() {
       <section className="bg-surface-container-low border-b border-outline-variant py-gutter-xl">
         <div className="max-w-7xl mx-auto px-page-margin flex flex-col gap-gutter-md">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <span className="font-label text-label-md text-primary">
+            <span className="font-mono text-mono-sm text-primary">
               Unified Customer Desk · Direct STJ Electronics Support
             </span>
             <div className="flex items-center gap-gutter-md">
               <Link
                 to="/amc-support-portal"
-                className="font-label text-label-md text-primary hover:underline"
+                className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
               >
                 AMC Engineer Portal →
               </Link>
               <Link
                 to="/contact-us"
-                className="font-label text-label-md text-primary hover:underline"
+                className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
               >
                 Contact HQ &amp; Hubs →
               </Link>
@@ -124,20 +139,20 @@ export function SupportSalesDeskPage() {
           <div
             role="tablist"
             aria-label="Support and Sales Desk"
-            className="inline-flex flex-wrap items-center gap-gutter-xs p-1.5 rounded-md bg-surface-container self-start"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant self-start"
           >
             <button
               type="button"
               role="tab"
               aria-selected={activeTab === 'support'}
               onClick={() => setActiveTab('support')}
-              className={`inline-flex items-center gap-gutter-xs px-gutter-lg py-2.5 rounded font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md font-label text-label-md whitespace-nowrap transition-colors duration-state-change ease-state-change ${
                 activeTab === 'support'
-                  ? 'bg-primary text-on-primary'
+                  ? 'bg-primary text-on-primary shadow-sm'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 verified_user
               </span>
               <span>Support Registration</span>
@@ -147,13 +162,13 @@ export function SupportSalesDeskPage() {
               role="tab"
               aria-selected={activeTab === 'sales'}
               onClick={() => setActiveTab('sales')}
-              className={`inline-flex items-center gap-gutter-xs px-gutter-lg py-2.5 rounded font-label text-label-lg transition-colors duration-state-change ease-state-change ${
+              className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-md font-label text-label-md whitespace-nowrap transition-colors duration-state-change ease-state-change ${
                 activeTab === 'sales'
-                  ? 'bg-primary text-on-primary'
+                  ? 'bg-primary text-on-primary shadow-sm'
                   : 'text-on-surface-variant hover:text-on-surface'
               }`}
             >
-              <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 request_quote
               </span>
               <span>Sales Enquiry</span>
@@ -163,10 +178,10 @@ export function SupportSalesDeskPage() {
           {activeTab === 'support' && (
             <div
               role="tabpanel"
-              className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl"
+              className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl"
             >
               {supSuccess ? (
-                <div className="p-gutter-md rounded-md bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
+                <div className="p-gutter-md rounded-lg bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
                   <div className="flex flex-col gap-1">
                     <span className="font-headline text-title-md">
                       Support Registration Confirmed
@@ -182,7 +197,7 @@ export function SupportSalesDeskPage() {
                       setSupNotes('');
                       setSupSuccess(null);
                     }}
-                    className="font-label text-label-md text-primary hover:underline shrink-0"
+                    className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
                   >
                     Register Another
                   </button>
@@ -210,7 +225,7 @@ export function SupportSalesDeskPage() {
                       value={supCompany}
                       onChange={(e) => setSupCompany(e.target.value)}
                       placeholder="e.g., Hindalco Plant 3"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
@@ -223,8 +238,8 @@ export function SupportSalesDeskPage() {
                       type="text"
                       value={supContact}
                       onChange={(e) => setSupContact(e.target.value)}
-                      placeholder="e.g., Suresh Nair • +91 98200 00000"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      placeholder="e.g., Suresh Nair · +91 98200 00000"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
@@ -233,7 +248,7 @@ export function SupportSalesDeskPage() {
                     <select
                       value={supModel}
                       onChange={(e) => setSupModel(e.target.value)}
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     >
                       <option>FT2xx / FT3xx Face + Smart Card (DPDP)</option>
                       <option>88xx / 89xx Smart Card + Fingerprint (DPDP)</option>
@@ -252,7 +267,7 @@ export function SupportSalesDeskPage() {
                       value={supSerial}
                       onChange={(e) => setSupSerial(e.target.value)}
                       placeholder="e.g., STJ-88xx-2026-0412"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-mono text-mono-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
@@ -265,15 +280,15 @@ export function SupportSalesDeskPage() {
                       value={supNotes}
                       onChange={(e) => setSupNotes(e.target.value)}
                       placeholder="Installation site address, invoice date, and whether you need Warranty Activation or Annual Maintenance Contract (AMC)..."
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
-                  <div className="md:col-span-2 flex justify-end">
+                  <div className="md:col-span-2 flex justify-end pt-1">
                     <button
                       type="submit"
                       disabled={supSubmitting}
-                      className="px-gutter-xl py-3 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change disabled:opacity-60"
+                      className="px-6 py-2.5 rounded-lg bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change whitespace-nowrap disabled:opacity-60"
                     >
                       {supSubmitting ? 'Submitting...' : 'Complete Support Registration'}
                     </button>
@@ -286,10 +301,10 @@ export function SupportSalesDeskPage() {
           {activeTab === 'sales' && (
             <div
               role="tabpanel"
-              className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl"
+              className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl"
             >
               {salSuccess ? (
-                <div className="p-gutter-md rounded-md bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
+                <div className="p-gutter-md rounded-lg bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
                   <div className="flex flex-col gap-1">
                     <span className="font-headline text-title-md">Sales Enquiry Logged</span>
                     <span className="font-body text-body-md">{salSuccess}</span>
@@ -301,9 +316,10 @@ export function SupportSalesDeskPage() {
                       setSalEmail('');
                       setSalPhone('');
                       setSalNotes('');
+                      setSalErrors({});
                       setSalSuccess(null);
                     }}
-                    className="font-label text-label-md text-primary hover:underline shrink-0"
+                    className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
                   >
                     New Enquiry
                   </button>
@@ -331,7 +347,7 @@ export function SupportSalesDeskPage() {
                       value={salName}
                       onChange={(e) => setSalName(e.target.value)}
                       placeholder="e.g., Priya Deshmukh"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
@@ -340,11 +356,24 @@ export function SupportSalesDeskPage() {
                     <input
                       required
                       type="email"
+                      aria-invalid={Boolean(salErrors.email)}
                       value={salEmail}
-                      onChange={(e) => setSalEmail(e.target.value)}
+                      onChange={(e) => {
+                        setSalEmail(e.target.value);
+                        if (salErrors.email) setSalErrors((p) => ({ ...p, email: undefined }));
+                      }}
                       placeholder="procurement@company.in"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className={`w-full rounded-lg border bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:ring-1 ${
+                        salErrors.email
+                          ? 'border-error focus:border-error focus:ring-error'
+                          : 'border-outline-variant focus:border-primary focus:ring-primary'
+                      }`}
                     />
+                    {salErrors.email && (
+                      <span role="alert" className="font-body text-label-sm text-error">
+                        {salErrors.email}
+                      </span>
+                    )}
                   </label>
 
                   <label className="flex flex-col gap-1.5">
@@ -354,12 +383,25 @@ export function SupportSalesDeskPage() {
                     <input
                       required
                       type="tel"
-                      inputMode="numeric"
+                      inputMode="tel"
+                      aria-invalid={Boolean(salErrors.phone)}
                       value={salPhone}
-                      onChange={(e) => setSalPhone(e.target.value)}
+                      onChange={(e) => {
+                        setSalPhone(e.target.value);
+                        if (salErrors.phone) setSalErrors((p) => ({ ...p, phone: undefined }));
+                      }}
                       placeholder="+91 98100 00000"
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className={`w-full rounded-lg border bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:ring-1 ${
+                        salErrors.phone
+                          ? 'border-error focus:border-error focus:ring-error'
+                          : 'border-outline-variant focus:border-primary focus:ring-primary'
+                      }`}
                     />
+                    {salErrors.phone && (
+                      <span role="alert" className="font-body text-label-sm text-error">
+                        {salErrors.phone}
+                      </span>
+                    )}
                   </label>
 
                   <label className="flex flex-col gap-1.5">
@@ -369,7 +411,7 @@ export function SupportSalesDeskPage() {
                     <select
                       value={salScale}
                       onChange={(e) => setSalScale(e.target.value)}
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     >
                       <option>1 – 5 Readers (Under 250 staff)</option>
                       <option>6 – 20 Readers (250 – 1,000 staff)</option>
@@ -387,15 +429,15 @@ export function SupportSalesDeskPage() {
                       value={salNotes}
                       onChange={(e) => setSalNotes(e.target.value)}
                       placeholder="Tell us which readers or software modules you want quoted..."
-                      className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                      className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                     />
                   </label>
 
-                  <div className="md:col-span-2 flex justify-end">
+                  <div className="md:col-span-2 flex justify-end pt-1">
                     <button
                       type="submit"
                       disabled={salSubmitting}
-                      className="px-gutter-xl py-3 rounded bg-tertiary text-on-tertiary font-label text-label-lg hover:bg-tertiary-container transition-colors duration-state-change ease-state-change disabled:opacity-60"
+                      className="px-6 py-2.5 rounded-lg bg-tertiary text-on-tertiary font-label text-label-lg hover:bg-tertiary-container transition-colors duration-state-change ease-state-change whitespace-nowrap disabled:opacity-60"
                     >
                       {salSubmitting ? 'Submitting...' : 'Send Sales Enquiry'}
                     </button>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { ResilientImage } from './ResilientImage';
 import { EnterpriseOperationsPanel } from './EnterpriseOperationsPanel';
 import { IMAGES } from '../data/saviorData';
@@ -132,6 +132,7 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export function EmployeeZoneSection() {
   const { authToken, currentUser, authStatus, login, registerEmployee, bootstrapAdmin, logout } =
     useSavior();
+  const location = useLocation();
 
   const [items, setItems] = useState<EmployeeMediaItem[]>(SEEDED_EMPLOYEE_MEDIA);
   const [filter, setFilter] = useState<MediaFilter>('all');
@@ -147,7 +148,15 @@ export function EmployeeZoneSection() {
   const [authFeedback, setAuthFeedback] = useState<string | null>(null);
 
   // Authenticated workbench tab ('media' | 'recruitment') & Recruitment Vacancies state
-  const [workbenchTab, setWorkbenchTab] = useState<'media' | 'recruitment'>('media');
+  const [workbenchTab, setWorkbenchTab] = useState<'media' | 'recruitment'>(() =>
+    location.hash === '#recruitment-vacancies' ? 'recruitment' : 'media'
+  );
+
+  useEffect(() => {
+    if (location.hash === '#recruitment-vacancies') {
+      setWorkbenchTab('recruitment');
+    }
+  }, [location.hash]);
   const [vacancies, setVacancies] = useState<EmployeeVacancyItem[]>([]);
   const [vacanciesLoading, setVacanciesLoading] = useState(false);
   const [vacTitle, setVacTitle] = useState('');
@@ -180,13 +189,9 @@ export function EmployeeZoneSection() {
   const [lightboxItem, setLightboxItem] = useState<EmployeeMediaItem | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  useEffect(() => {
-    if (authStatus && !authStatus.hasAdmin && !authStatus.envAdminConfigured) {
-      setAuthMode('bootstrap');
-    } else if (authMode === 'bootstrap' && authStatus?.hasAdmin) {
-      setAuthMode('login');
-    }
-  }, [authStatus, authMode]);
+  // Initial admin is provisioned via SAVIOR_ADMIN_* env (bootstrap) or
+  // Settings → Create User. The public first-run "Claim Admin" UI is
+  // intentionally never shown.
 
   useEffect(() => {
     if (currentUser?.department) {
@@ -660,7 +665,7 @@ export function EmployeeZoneSection() {
                 <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
                   <div className="flex flex-col">
                     <span className="font-mono text-mono-sm text-primary">
-                      LOCAL SQLITE AUTHENTICATION
+                      EMPLOYEE AUTHENTICATION
                     </span>
                     <h3 className="font-headline text-title-lg text-on-surface">
                       {authMode === 'bootstrap'
@@ -678,49 +683,25 @@ export function EmployeeZoneSection() {
                   </span>
                 </div>
 
-                {authStatus && !authStatus.hasAdmin && !authStatus.envAdminConfigured && (
-                  <div className="p-3 rounded-md border border-primary bg-secondary-container text-on-secondary-container font-body text-body-md">
-                    No admin account exists in SQLite yet. Claim the initial Admin login below to
-                    manage Employee Zone uploads and view persisted CRM enquiries.
-                  </div>
-                )}
-
                 <div
                   role="tablist"
                   aria-label="Employee login modes"
                   className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant"
                 >
-                  {authStatus && !authStatus.hasAdmin && !authStatus.envAdminConfigured ? (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('bootstrap');
-                        setAuthFeedback(null);
-                      }}
-                      className={`px-3 py-1.5 rounded-md font-label text-label-sm transition-colors ${
-                        authMode === 'bootstrap'
-                          ? 'bg-primary text-on-primary shadow-sm'
-                          : 'text-on-surface-variant hover:text-on-surface'
-                      }`}
-                    >
-                      Claim Admin
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setAuthMode('login');
-                        setAuthFeedback(null);
-                      }}
-                      className={`px-3 py-1.5 rounded-md font-label text-label-sm transition-colors ${
-                        authMode === 'login'
-                          ? 'bg-primary text-on-primary shadow-sm'
-                          : 'text-on-surface-variant hover:text-on-surface'
-                      }`}
-                    >
-                      Sign In
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAuthMode('login');
+                      setAuthFeedback(null);
+                    }}
+                    className={`px-3 py-1.5 rounded-md font-label text-label-sm transition-colors ${
+                      authMode === 'login'
+                        ? 'bg-primary text-on-primary shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface'
+                    }`}
+                  >
+                    Sign In
+                  </button>
 
                   <button
                     type="button"
@@ -1640,7 +1621,10 @@ export function EmployeeZoneSection() {
 
         {/* Recruitment Vacancies Board (Employee Zone Control -> Synced with Careers Page) */}
         {currentUser && isStaff && (
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md">
+          <div
+            id="recruitment-vacancies"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-md"
+          >
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-outline-variant pb-gutter-sm">
               <div className="flex flex-col">
                 <span className="font-mono text-mono-sm text-primary">

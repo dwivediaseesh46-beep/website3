@@ -53,30 +53,35 @@ export function LeadershipPage() {
       <div className="flex flex-col lg:flex-row lg:gap-gutter-xl">
         {/* Left Sidebar: Category Accordion */}
         <div className="lg:w-80 flex-shrink-0 order-2 lg:order-1 mt-gutter-lg lg:mt-0">
-          <span className="font-mono text-mono-sm text-primary uppercase tracking-wider mb-gutter-md block">
-            Categories
+          <span className="font-mono text-mono-sm text-primary mb-gutter-md block">
+            Leadership Categories
           </span>
-          <div className="space-y-1">
+          <div className="space-y-1.5">
             {CATEGORY_FILTERS.map((cat) => {
               const members = getCategoryMembers(cat.value);
               const active = isOpen(cat.value);
               return (
                 <div
                   key={cat.value}
-                  className="border border-outline-variant rounded-lg overflow-hidden transition-colors group"
+                  className="border border-outline-variant rounded-xl overflow-hidden transition-colors group"
                 >
                   <button
+                    type="button"
                     onClick={() => (active ? setOpenCategory('') : setOpenCategory(cat.value))}
-                    className="w-full flex items-center justify-between px-4 py-3 text-left transition-colors ${
+                    className={`w-full flex items-center justify-between px-4 py-3 text-left transition-colors ${
                       active
                         ? 'bg-primary text-on-primary'
                         : 'bg-surface-container-low text-on-surface hover:bg-surface-container hover:text-primary'
-                    }"
+                    }`}
                   >
-                    <span className="font-mono text-mono-sm font-medium">
+                    <span className="font-label text-label-md">
                       {cat.label}
                     </span>
-                    <span className="material-symbols-outlined text-xs text-on-surface-variant/60 group-hover:text-primary">
+                    <span
+                      className={`material-symbols-outlined text-[18px] ${
+                        active ? 'text-on-primary' : 'text-on-surface-variant/70 group-hover:text-primary'
+                      }`}
+                    >
                       {active ? 'expand_less' : 'expand_more'}
                     </span>
                   </button>
@@ -86,25 +91,25 @@ export function LeadershipPage() {
                         <p className="font-body text-body-sm text-on-surface-variant text-pretty mb-3">
                           {members.length} leader{members.length !== 1 ? 's' : ''}
                         </p>
-                        <div className="space-y-2">
+                        <div className="space-y-1.5">
                           {members.map((m) => (
                             <Link
                               key={m.id}
                               to={`/leadership/${m.id}`}
-                              className="block px-3 py-2.5 rounded-lg border border-transparent text-left transition-colors hover:bg-surface-container-low hover:border-primary/20"
+                              className="block px-3 py-2.5 rounded-lg border border-transparent text-left transition-colors hover:bg-surface-container-low hover:border-outline-variant"
                             >
                               <div className="flex flex-col gap-0.5">
-                                <span className="font-headline text-title-sm text-on-surface group-hover:text-primary transition-colors">
+                                <span className="font-headline text-title-sm text-on-surface hover:text-primary transition-colors">
                                   {m.name}
                                 </span>
-                                <span className="font-mono text-mono-xs text-on-surface-variant/70">
+                                <span className="font-mono text-mono-xs text-on-surface-variant/80">
                                   {m.title}
                                 </span>
                               </div>
                             </Link>
                           ))}
                           {members.length === 0 && (
-                            <p className="px-3 py-2 font-mono text-mono-xs text-on-surface-variant/50">
+                            <p className="px-3 py-2 font-mono text-mono-xs text-on-surface-variant/60">
                               No leaders in this category
                             </p>
                           )}
@@ -122,13 +127,13 @@ export function LeadershipPage() {
         <div className="flex-1 order-1 lg:order-2 mt-gutter-lg lg:mt-0">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md mb-gutter-lg">
             <div>
-              <span className="font-mono text-mono-sm text-primary uppercase tracking-wider">
+              <span className="font-mono text-mono-sm text-primary">
                 Executive Leadership
               </span>
-              <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
+              <h1 className="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance mt-1">
                 The Leadership Team
               </h1>
-              <p className="font-body text-body-lg text-on-surface-variant text-pretty leading-relaxed">
+              <p className="font-body text-body-lg text-on-surface-variant text-pretty leading-relaxed mt-2">
                 Meet the leaders driving SAVIOR&rsquo;s enterprise-grade biometric, AI, and
                 Zero-Trust engineering across India and beyond.
               </p>

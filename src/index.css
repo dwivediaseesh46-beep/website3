@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --color-primary: #005757;
@@ -17,6 +18,18 @@
   --color-on-error: #FFFFFF;
   --color-error-container: #FFDAD6;
   --color-on-error-container: #93000A;
+  --color-success: #15803D;
+  --color-on-success: #FFFFFF;
+  --color-success-container: #DCFCE7;
+  --color-on-success-container: #14532D;
+  --color-warning: #B45309;
+  --color-on-warning: #FFFFFF;
+  --color-warning-container: #FEF3C7;
+  --color-on-warning-container: #92400E;
+  --color-info: #0369A1;
+  --color-on-info: #FFFFFF;
+  --color-info-container: #E0F2FE;
+  --color-on-info-container: #075985;
 
   --color-background: #FFFFFF;
   --color-on-background: #0D1718;
@@ -140,12 +153,21 @@
 @layer base {
   html {
     scroll-padding-top: 5rem;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
   }
 
   body {
     background-color: var(--color-background);
     color: var(--color-on-background);
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
   }
 
   .material-symbols-outlined {
@@ -169,6 +191,11 @@
     transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
   }
 
+  :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -181,4 +208,56 @@
       transition-duration: 0.01ms !important;
     }
   }
+}
+
+/* ========================================================================
+   Dark Mode — class-based (.dark on <html>)
+   ======================================================================== */
+.dark {
+  --color-background: #091214;
+  --color-on-background: #EFF4F4;
+  --color-surface: #091214;
+  --color-surface-dim: #0B161A;
+  --color-surface-bright: #111C21;
+  --color-surface-container-lowest: #091214;
+  --color-surface-container-low: #0F1A1F;
+  --color-surface-container: #142228;
+  --color-surface-container-high: #1A2C32;
+  --color-surface-container-highest: #223840;
+  --color-on-surface: #EFF4F4;
+  --color-surface-variant: #1A2C32;
+  --color-on-surface-variant: #A8BFC5;
+  --color-outline: #3D5258;
+  --color-outline-variant: #2C3E44;
+  --color-inverse-surface: #0F1D22;
+  --color-inverse-on-surface: #EFF4F4;
+  --color-inverse-primary: #6AD2CF;
+  --color-primary: #6AD2CF;
+  --color-on-primary: #0D1718;
+  --color-primary-container: #0D6E6E;
+  --color-on-primary-container: #FFFFFF;
+  --color-secondary: #84D4D3;
+  --color-on-secondary: #0D1718;
+  --color-secondary-container: #1C4E4E;
+  --color-on-secondary-container: #EFF4F4;
+  --color-tertiary: #F4A261;
+  --color-on-tertiary: #0D1718;
+  --color-tertiary-container: #8F4700;
+  --color-on-tertiary-container: #FFFFFF;
+  --color-error: #FF6B6B;
+  --color-on-error: #0D1718;
+  --color-error-container: #BA1A1A;
+  --color-on-error-container: #FFDAD6;
+  --color-success: #4ADE80;
+  --color-on-success: #052E16;
+  --color-success-container: #14532D;
+  --color-on-success-container: #BBF7D0;
+  --color-warning: #FBBF24;
+  --color-on-warning: #451A03;
+  --color-warning-container: #451A03;
+  --color-on-warning-container: #FDE68A;
+  --color-info: #38BDF8;
+  --color-on-info: #082F49;
+  --color-info-container: #082F49;
+  --color-on-info-container: #BAE6FD;
 }

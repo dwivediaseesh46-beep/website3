@@ -132,6 +132,7 @@ export function AboutUsPage() {
     'Hardware Root of Trust Lab, ZTA/DPDP Software & IAM Demo'
   );
   const [visitNotes, setVisitNotes] = useState('');
+  const [visitErrors, setVisitErrors] = useState<{ email?: string; phone?: string }>({});
   const [visitSubmitting, setVisitSubmitting] = useState(false);
   const [visitConfirmed, setVisitConfirmed] = useState<string | null>(null);
 
@@ -140,6 +141,20 @@ export function AboutUsPage() {
 
   const handleVisitSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const errs: { email?: string; phone?: string } = {};
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(visitEmail.trim())) {
+      errs.email = 'Enter a valid work email address.';
+    }
+    const phoneDigits = visitPhone.replace(/\D/g, '');
+    if (phoneDigits.length < 10 || phoneDigits.length > 15) {
+      errs.phone = 'Enter a valid 10–15 digit phone number.';
+    }
+    if (errs.email || errs.phone) {
+      setVisitErrors(errs);
+      return;
+    }
+
+    setVisitErrors({});
     setVisitSubmitting(true);
     let refId = `SAV-VST-${Math.floor(1000 + Math.random() * 9000)}`;
     try {
@@ -180,6 +195,7 @@ export function AboutUsPage() {
     setVisitPhone('');
     setVisitDate('');
     setVisitNotes('');
+    setVisitErrors({});
     setVisitConfirmed(null);
   };
 
@@ -234,17 +250,17 @@ export function AboutUsPage() {
             </div>
           </div>
 
-          {/* Corporate Credentials Card */}
-          <div className="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
-            <div className="flex items-center justify-between border-b border-outline-variant pb-gutter-sm">
+          {/* Corporate Credentials Card — Hairline Divided Single Elevation */}
+          <div className="lg:col-span-5 bg-surface-container-lowest border border-outline-variant rounded-xl overflow-hidden flex flex-col">
+            <div className="flex items-center justify-between border-b border-outline-variant px-gutter-lg py-gutter-md bg-surface-container-low">
               <span className="font-headline text-title-md text-on-surface">
                 Corporate Profile &amp; Accreditations
               </span>
               <span className="font-mono text-mono-sm text-primary">CRISIL SE1A</span>
             </div>
 
-            <div className="grid grid-cols-2 gap-gutter-md">
-              <div className="p-gutter-md rounded-lg bg-surface-container-low flex flex-col gap-1">
+            <div className="grid grid-cols-2 divide-x divide-y divide-outline-variant">
+              <div className="p-gutter-lg flex flex-col gap-1">
                 <span className="font-headline text-headline-md text-primary tabular-nums">
                   15,000+
                 </span>
@@ -252,7 +268,7 @@ export function AboutUsPage() {
                   Active AMC &amp; Enterprise Clients
                 </span>
               </div>
-              <div className="p-gutter-md rounded-lg bg-surface-container-low flex flex-col gap-1">
+              <div className="p-gutter-lg flex flex-col gap-1">
                 <span className="font-headline text-headline-md text-primary tabular-nums">
                   30,000+
                 </span>
@@ -260,7 +276,7 @@ export function AboutUsPage() {
                   Pan-India Site Installations
                 </span>
               </div>
-              <div className="p-gutter-md rounded-lg bg-surface-container-low flex flex-col gap-1">
+              <div className="p-gutter-lg flex flex-col gap-1">
                 <span className="font-headline text-headline-md text-primary tabular-nums">
                   50+
                 </span>
@@ -268,7 +284,7 @@ export function AboutUsPage() {
                   Regional Service Hubs
                 </span>
               </div>
-              <div className="p-gutter-md rounded-lg bg-surface-container-low flex flex-col gap-1">
+              <div className="p-gutter-lg flex flex-col gap-1">
                 <span className="font-headline text-headline-md text-tertiary tabular-nums">
                   Triple ISO
                 </span>
@@ -278,14 +294,16 @@ export function AboutUsPage() {
               </div>
             </div>
 
-            <div className="p-gutter-md rounded-lg bg-secondary-container text-on-secondary-container flex flex-col gap-1">
-              <span className="font-label text-label-md">
+            <div className="p-gutter-lg border-t border-outline-variant bg-secondary-container/40 text-on-surface flex flex-col gap-1">
+              <span className="font-label text-label-md text-primary">
                 Registered Headquarters &amp; R&amp;D Works
               </span>
               <span className="font-body text-body-md">
                 X-51, Okhla Industrial Area Phase-2, New Delhi – 110020
               </span>
-              <span className="font-mono text-mono-sm">CIN: U74899DL1991PTC046597</span>
+              <span className="font-mono text-mono-sm text-on-surface-variant">
+                CIN: U74899DL1991PTC046597
+              </span>
             </div>
           </div>
         </div>
@@ -848,11 +866,24 @@ export function AboutUsPage() {
                   <input
                     required
                     type="email"
+                    aria-invalid={Boolean(visitErrors.email)}
                     value={visitEmail}
-                    onChange={(e) => setVisitEmail(e.target.value)}
+                    onChange={(e) => {
+                      setVisitEmail(e.target.value);
+                      if (visitErrors.email) setVisitErrors((p) => ({ ...p, email: undefined }));
+                    }}
                     placeholder="vikram@enterprise.in"
-                    className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                    className={`w-full rounded-lg border bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:ring-1 ${
+                      visitErrors.email
+                        ? 'border-error focus:border-error focus:ring-error'
+                        : 'border-outline-variant focus:border-primary focus:ring-primary'
+                    }`}
                   />
+                  {visitErrors.email && (
+                    <span role="alert" className="font-body text-label-sm text-error">
+                      {visitErrors.email}
+                    </span>
+                  )}
                 </label>
 
                 <label className="flex flex-col gap-1.5">
@@ -860,12 +891,25 @@ export function AboutUsPage() {
                   <input
                     required
                     type="tel"
-                    inputMode="numeric"
+                    inputMode="tel"
+                    aria-invalid={Boolean(visitErrors.phone)}
                     value={visitPhone}
-                    onChange={(e) => setVisitPhone(e.target.value)}
+                    onChange={(e) => {
+                      setVisitPhone(e.target.value);
+                      if (visitErrors.phone) setVisitErrors((p) => ({ ...p, phone: undefined }));
+                    }}
                     placeholder="+91 98100 00000"
-                    className="w-full rounded-md border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                    className={`w-full rounded-lg border bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:ring-1 ${
+                      visitErrors.phone
+                        ? 'border-error focus:border-error focus:ring-error'
+                        : 'border-outline-variant focus:border-primary focus:ring-primary'
+                    }`}
                   />
+                  {visitErrors.phone && (
+                    <span role="alert" className="font-body text-label-sm text-error">
+                      {visitErrors.phone}
+                    </span>
+                  )}
                 </label>
 
                 <label className="flex flex-col gap-1.5">
@@ -988,27 +1032,27 @@ export function AboutUsPage() {
           ))}
         </div>
 
-        {/* Clientele Strip */}
-        <div className="bg-surface-container-low border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
+        {/* Unboxed Architectural Clientele Strip */}
+        <div className="pt-gutter-md flex flex-col gap-gutter-md">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <span className="font-label text-label-md text-on-surface-variant">
+            <span className="font-mono text-mono-sm text-on-surface-variant">
               Selected Enterprise Clientele
             </span>
             <Link
               to="/clients-solutions"
-              className="font-label text-label-md text-primary hover:underline"
+              className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
             >
               View Full Client Directory →
             </Link>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-gutter-sm">
+          <div className="border border-outline-variant rounded-xl overflow-hidden bg-outline-variant/60 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-[1px]">
             {CLIENTELE_STRIP.map((client) => (
-              <span
+              <div
                 key={client}
-                className="px-3 py-2 rounded bg-surface-container-lowest border border-outline-variant text-center font-label text-label-md text-on-surface"
+                className="bg-surface-container-lowest px-3 py-3.5 flex items-center justify-center text-center"
               >
-                {client}
-              </span>
+                <span className="font-label text-label-sm text-on-surface">{client}</span>
+              </div>
             ))}
           </div>
         </div>

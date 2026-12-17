@@ -61,7 +61,89 @@ const USE_CASES = [
     desc: 'Full DPDP compliance across all 8 applications backed by UUID keys and soft-delete forensic auditability.',
     prompt: 'Explain DPDP compliance and soft-delete UUID forensic records across SAVIOR ZTA apps',
   },
+  {
+    icon: 'door_front',
+    tag: 'Access Control',
+    title: 'Zone Access Control',
+    desc: 'Door, turnstile, and boom-barrier access control with face readers, smart card, anti-passback, and visitor host sign-off across all units.',
+    prompt: 'Explain SAVIOR Access Control zone door turnstile and boom barrier management',
+  },
+  {
+    icon: 'apartment',
+    tag: 'Building Management (BMS)',
+    tertiary: true,
+    title: 'Building Management System',
+    desc: 'Centralized building oversight integrating access, attendance, canteen, and visitor telemetry under one Zero-Trust dashboard for multi-site campuses.',
+    prompt: 'Explain SAVIOR Building Management BMS integrated dashboard for multi-site campuses',
+  },
+  {
+    icon: 'restaurant',
+    tag: 'Canteen Management',
+    tertiary: true,
+    title: 'Canteen & Meal Management',
+    desc: 'Cashless subsidized meal entitlements, shift-wise menu quotas, biometric/face canteen POS verification, and contractor dining reconciliation tied to smart cards.',
+    prompt: 'Explain SAVIOR Canteen Management cashless meal POS and shift quota tracking',
+  },
+  {
+    icon: 'school',
+    tag: 'School Management',
+    tertiary: true,
+    title: 'School & Campus Management',
+    desc: 'Student, faculty, and staff attendance with face readers, visitor management, campus access zones, and automated timetable/roster sync across school campuses.',
+    prompt: 'Explain SAVIOR School Management student faculty attendance and campus access zones',
+  },
+  {
+    icon: 'work',
+    tag: 'HRMS · SAVOR ONE',
+    tertiary: true,
+    title: 'Employee Hire-to-Retire Lifecycle',
+    desc: 'SAVOR ONE — A Unified Platform of People, Process & Performance. Complete employee lifecycle from onboarding, confirmation, appraisal, promotion, transfer, retirement, and exit offboarding—fully responsive on mobile, desktop, and tablet.',
+    prompt: 'Explain SAVOR ONE HRMS Hire-to-Retire employee lifecycle onboarding to offboarding, a unified platform of people process and performance',
+  },
+  {
+    icon: 'people',
+    tag: 'FAME · Ghost Employee ID',
+    tertiary: true,
+    title: 'FAME Ghost Employee Identification',
+    desc: 'Face-based 1:N ghost employee detection cross-matching facial templates across all units and locations to expose false names, ghost identities, and duplicate re-enrollments under different employee codes.',
+    prompt: 'Explain SAVIOR FAME ghost employee identification face-based 1:N cross-unit matching',
+  },
+  {
+    icon: 'person',
+    tag: 'Orbit · Employee Unit Mobility',
+    tertiary: true,
+    title: 'Orbit Employee Unit Mobility',
+    desc: 'Pan-organization employee work-history tracker mapping every unit, location, and re-enrollment an employee has served across the enterprise, surfacing cross-unit tenure and transfer patterns.',
+    prompt: 'Explain SAVIOR Orbit employee unit mobility pan-organization work history tracker',
+  },
+  {
+    icon: 'my_location',
+    tag: 'Field Attendance (GPS Fencing)',
+    tertiary: true,
+    title: 'Field Employee Attendance',
+    desc: 'Zero-fence GPS geofenced attendance for employees moving in the field—cryptographic GPS attestation, mock-GPS rejection, live timelines, and auto punch-in/out via SAVIOR Copilot mobile.',
+    prompt: 'Explain SAVIOR Field Employee Attendance zero fence GPS geofencing with mock GPS rejection',
+  },
 ];
+
+const CATALOG_LINKS: Record<string, string> = {
+  'Time & Attendance + Workforce': '/ai-solutions-catalog?category=software&search=Time+Office',
+  'SAVIOR Copilot for HRMS': '/ai-solutions-catalog?category=ai&search=Copilot',
+  'Trusight BI (DPDP Compliant)': '/ai-solutions-catalog?category=ai&search=Trusight',
+  'Payroll & Enrollment Management': '/ai-solutions-catalog?category=software&search=Payroll',
+  'Fleet & Student Attendance': '/ai-solutions-catalog?category=software&search=Student',
+  'Canteen & Visitor Desk': '/ai-solutions-catalog?category=software&search=Canteen',
+  'Hardware Root of Trust + mTLS': '/ai-solutions-catalog?category=readers&search=FT-1xxx',
+  'DPDP + Soft-Delete UUID Ledger': '/ai-solutions-catalog?category=software&search=DPDP',
+  'Zone Access Control': '/ai-solutions-catalog?category=software&search=Access+Control',
+  'Building Management System': '/ai-solutions-catalog?category=software&search=Building+Management',
+  'Canteen & Meal Management': '/ai-solutions-catalog?category=software&search=Canteen',
+  'School & Campus Management': '/ai-solutions-catalog?category=software&search=School',
+  'Employee Hire-to-Retire Lifecycle': '/ai-solutions-catalog?category=software&search=SAVOR+ONE',
+  'FAME Ghost Employee Identification': '/ai-solutions-catalog?category=ai&search=FAME',
+  'Orbit Employee Unit Mobility': '/ai-solutions-catalog?category=software&search=Orbit',
+  'Field Employee Attendance': '/ai-solutions-catalog?category=ai&search=Field',
+};
 
 export function SolutionsCaseStudiesPage() {
   const { quickAskAi } = useSavior();
@@ -229,7 +311,7 @@ export function SolutionsCaseStudiesPage() {
                 </div>
                 <h3 className="font-headline text-title-md text-on-surface">{uc.title}</h3>
                 <p className="font-body text-body-md text-on-surface-variant flex-1">{uc.desc}</p>
-                <footer className="pt-gutter-xs border-t border-outline-variant">
+                <footer className="pt-gutter-xs border-t border-outline-variant flex items-center justify-between gap-2">
                   <button
                     type="button"
                     onClick={() => void quickAskAi(uc.prompt, 'all-in-one')}
@@ -237,6 +319,14 @@ export function SolutionsCaseStudiesPage() {
                   >
                     Ask AI →
                   </button>
+                  {CATALOG_LINKS[uc.title] && (
+                    <Link
+                      to={CATALOG_LINKS[uc.title]}
+                      className="font-label text-label-sm text-on-surface-variant hover:text-primary transition-colors"
+                    >
+                      Catalog →
+                    </Link>
+                  )}
                 </footer>
               </article>
             ))}
@@ -244,13 +334,13 @@ export function SolutionsCaseStudiesPage() {
         </div>
 
         {/* Verticals Coverage Strip */}
-        <div className="bg-surface-container-low border border-outline-variant rounded-lg p-gutter-xl flex flex-col gap-gutter-lg">
+        <div className="flex flex-col gap-gutter-md">
           <h2 className="font-headline text-headline-md text-on-surface">
             Tailor-Made Across Every Indian Industry Vertical
           </h2>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-gutter-md">
-            <div className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-1">
-              <span className="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">
+          <div className="border border-outline-variant rounded-xl bg-surface-container-lowest overflow-hidden grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-outline-variant">
+            <div className="p-gutter-lg flex flex-col gap-1">
+              <span className="material-symbols-outlined text-primary text-title-lg mb-1" aria-hidden="true">
                 precision_manufacturing
               </span>
               <span className="font-label text-label-lg text-on-surface">Automobiles</span>
@@ -258,8 +348,8 @@ export function SolutionsCaseStudiesPage() {
                 Shift &amp; canteen control
               </span>
             </div>
-            <div className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-1">
-              <span className="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">
+            <div className="p-gutter-lg flex flex-col gap-1">
+              <span className="material-symbols-outlined text-primary text-title-lg mb-1" aria-hidden="true">
                 factory
               </span>
               <span className="font-label text-label-lg text-on-surface">
@@ -269,8 +359,8 @@ export function SolutionsCaseStudiesPage() {
                 Contactless zone access
               </span>
             </div>
-            <div className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-1">
-              <span className="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">
+            <div className="p-gutter-lg flex flex-col gap-1">
+              <span className="material-symbols-outlined text-primary text-title-lg mb-1" aria-hidden="true">
                 school
               </span>
               <span className="font-label text-label-lg text-on-surface">Institutions</span>
@@ -278,8 +368,8 @@ export function SolutionsCaseStudiesPage() {
                 Student &amp; faculty tracking
               </span>
             </div>
-            <div className="bg-surface-container-lowest border border-outline-variant rounded p-gutter-md flex flex-col gap-1">
-              <span className="material-symbols-outlined text-primary text-title-lg" aria-hidden="true">
+            <div className="p-gutter-lg flex flex-col gap-1">
+              <span className="material-symbols-outlined text-primary text-title-lg mb-1" aria-hidden="true">
                 apartment
               </span>
               <span className="font-label text-label-lg text-on-surface">Hotels &amp; Retail</span>

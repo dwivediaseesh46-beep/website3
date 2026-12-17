@@ -7,11 +7,17 @@ export function ContactUsPage() {
   const [hub, setHub] = useState('New Delhi (Okhla Phase-2 HQ)');
   const [subject, setSubject] = useState('');
   const [message, setMessage] = useState('');
+  const [emailError, setEmailError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
+      setEmailError('Enter a valid email address (e.g., name@company.in).');
+      return;
+    }
+    setEmailError(null);
     setSubmitting(true);
     try {
       await fetch('/api/submissions', {
@@ -42,6 +48,7 @@ export function ContactUsPage() {
     setHub('New Delhi (Okhla Phase-2 HQ)');
     setSubject('');
     setMessage('');
+    setEmailError(null);
     setSuccessMsg(null);
   };
 
@@ -51,12 +58,12 @@ export function ContactUsPage() {
       <section className="bg-surface-container-low border-b border-outline-variant py-gutter-xl">
         <div className="max-w-7xl mx-auto px-page-margin flex flex-col gap-gutter-md">
           <div className="flex flex-wrap items-center justify-between gap-gutter-sm">
-            <span className="font-label text-label-md text-primary">
+            <span className="font-mono text-mono-sm text-primary">
               STJ Electronics Pvt. Ltd. · 50+ Regional Hubs
             </span>
             <Link
               to="/support-sales-desk"
-              className="font-label text-label-md text-primary hover:underline"
+              className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
             >
               Support Registration &amp; Sales Desk →
             </Link>
@@ -78,13 +85,15 @@ export function ContactUsPage() {
       >
         {/* Left Column: HQ & Regional Hubs */}
         <div className="lg:col-span-5 flex flex-col gap-gutter-lg">
-          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-md">
-            <span className="font-label text-label-md text-primary">Corporate Headquarters</span>
-            <h2 className="font-headline text-headline-sm text-on-surface">
-              STJ Electronics Pvt. Ltd.
-            </h2>
+          <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg flex flex-col divide-y divide-outline-variant">
+            <div className="pb-gutter-md flex flex-col gap-1">
+              <span className="font-mono text-mono-sm text-primary">Corporate Headquarters</span>
+              <h2 className="font-headline text-headline-sm text-on-surface">
+                STJ Electronics Pvt. Ltd.
+              </h2>
+            </div>
 
-            <div className="flex items-start gap-gutter-md">
+            <div className="py-gutter-md flex items-start gap-gutter-md">
               <span className="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">
                 location_on
               </span>
@@ -93,35 +102,47 @@ export function ContactUsPage() {
               </span>
             </div>
 
-            <div className="flex items-start gap-gutter-md">
+            <div className="py-gutter-md flex items-start gap-gutter-md">
               <span className="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">
                 call
               </span>
               <div className="flex flex-col gap-0.5">
-                <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                <a
+                  href="tel:+911149816000"
+                  className="font-mono text-mono-md text-on-surface hover:text-primary tabular-nums"
+                >
                   +91 11 4981 6000
-                </span>
-                <span className="font-mono text-mono-md text-on-surface tabular-nums">
+                </a>
+                <a
+                  href="tel:+911165646000"
+                  className="font-mono text-mono-md text-on-surface hover:text-primary tabular-nums"
+                >
                   +91 11 6564 6000
-                </span>
+                </a>
               </div>
             </div>
 
-            <div className="flex items-start gap-gutter-md">
+            <div className="py-gutter-md flex items-start gap-gutter-md">
               <span className="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">
                 mail
               </span>
               <div className="flex flex-col gap-0.5">
-                <span className="font-mono text-mono-md text-primary">
+                <a
+                  href="mailto:sales@saviorstj.com"
+                  className="font-mono text-mono-md text-primary hover:underline"
+                >
                   sales@saviorstj.com (Enterprise Sales)
-                </span>
-                <span className="font-mono text-mono-md text-primary">
+                </a>
+                <a
+                  href="mailto:support@saviorstj.com"
+                  className="font-mono text-mono-md text-primary hover:underline"
+                >
                   support@saviorstj.com (Customer Support)
-                </span>
+                </a>
               </div>
             </div>
 
-            <div className="flex items-start gap-gutter-md">
+            <div className="pt-gutter-md flex items-start gap-gutter-md">
               <span className="material-symbols-outlined text-primary text-title-lg mt-0.5" aria-hidden="true">
                 schedule
               </span>
@@ -131,7 +152,7 @@ export function ContactUsPage() {
             </div>
           </div>
 
-          <div className="bg-surface-container-low border border-outline-variant rounded-md p-gutter-lg flex flex-col gap-gutter-sm">
+          <div className="bg-surface-container-low border border-outline-variant rounded-xl p-gutter-lg flex flex-col gap-gutter-sm">
             <span className="font-headline text-title-lg text-on-surface">
               We Are Near You (50+ Locations)
             </span>
@@ -142,13 +163,13 @@ export function ContactUsPage() {
             <div className="pt-gutter-sm border-t border-outline-variant flex flex-wrap items-center gap-gutter-md">
               <Link
                 to="/about-us#company-visit"
-                className="font-label text-label-md text-primary hover:underline"
+                className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
               >
                 Schedule Factory &amp; R&amp;D Visit →
               </Link>
               <Link
                 to="/about-us#company-policy"
-                className="font-label text-label-md text-primary hover:underline"
+                className="font-label text-label-md text-primary hover:underline whitespace-nowrap"
               >
                 Company Policies →
               </Link>
@@ -157,9 +178,9 @@ export function ContactUsPage() {
         </div>
 
         {/* Right Column: Send an Email Form */}
-        <div className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-xl">
+        <div className="lg:col-span-7 bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl">
           {successMsg ? (
-            <div className="p-gutter-md rounded-md bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
+            <div className="p-gutter-md rounded-lg bg-secondary-container text-on-secondary-container border border-primary flex items-start justify-between gap-gutter-md">
               <div className="flex flex-col gap-1">
                 <span className="font-headline text-title-md">
                   Message Sent to STJ Electronics
@@ -169,7 +190,7 @@ export function ContactUsPage() {
               <button
                 type="button"
                 onClick={resetForm}
-                className="font-label text-label-md text-primary hover:underline shrink-0"
+                className="font-label text-label-md text-primary hover:underline shrink-0 whitespace-nowrap"
               >
                 Send Another
               </button>
@@ -191,7 +212,7 @@ export function ContactUsPage() {
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g., Arjun Verma"
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </label>
 
@@ -201,11 +222,24 @@ export function ContactUsPage() {
                   required
                   type="email"
                   inputMode="email"
+                  aria-invalid={Boolean(emailError)}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (emailError) setEmailError(null);
+                  }}
                   placeholder="you@company.in"
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  className={`w-full rounded-lg border bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:ring-1 ${
+                    emailError
+                      ? 'border-error focus:border-error focus:ring-error'
+                      : 'border-outline-variant focus:border-primary focus:ring-primary'
+                  }`}
                 />
+                {emailError && (
+                  <span role="alert" className="font-body text-label-sm text-error">
+                    {emailError}
+                  </span>
+                )}
               </label>
 
               <label className="flex flex-col gap-1.5">
@@ -215,7 +249,7 @@ export function ContactUsPage() {
                 <select
                   value={hub}
                   onChange={(e) => setHub(e.target.value)}
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 >
                   <option>New Delhi (Okhla Phase-2 HQ)</option>
                   <option>Central Bhopal</option>
@@ -233,7 +267,7 @@ export function ContactUsPage() {
                   value={subject}
                   onChange={(e) => setSubject(e.target.value)}
                   placeholder="e.g., Site visit or product enquiry"
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </label>
 
@@ -245,15 +279,15 @@ export function ContactUsPage() {
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
                   placeholder="How can our sales or engineering team help you?"
-                  className="w-full rounded border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
+                  className="w-full rounded-lg border border-outline-variant bg-surface-container-lowest px-gutter-md py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </label>
 
-              <div className="sm:col-span-2 flex justify-end">
+              <div className="sm:col-span-2 flex justify-end pt-1">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-gutter-xl py-3 rounded bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change disabled:opacity-60"
+                  className="px-6 py-2.5 rounded-lg bg-primary text-on-primary font-label text-label-lg hover:bg-primary-container transition-colors duration-state-change ease-state-change whitespace-nowrap disabled:opacity-60"
                 >
                   {submitting ? 'Sending...' : 'Send Email'}
                 </button>

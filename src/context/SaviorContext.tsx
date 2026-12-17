@@ -5,13 +5,24 @@ const AUTH_BASE = '/api/v3';
 
 export type AiMode = 'all-in-one' | 'recommend' | 'demo' | 'amc' | 'heritage';
 
+export interface CopilotRecommendedAction {
+  id: string;
+  label: string;
+  kind: 'crm' | 'route' | 'prompt';
+  target: string;
+}
+
 export interface AiMessage {
   id: string;
   sender: 'user' | 'ai';
   text: string;
+  intentCategory?: string;
+  source?: string;
+  relatedQuestions?: string[];
+  recommendedActions?: CopilotRecommendedAction[];
 }
 
-export type AppRole = 'tenantadmin' | 'admin' | 'viewer' | 'visitor';
+export type AppRole = 'tenantadmin' | 'admin' | 'approver' | 'customer' | 'vendor' | 'viewer' | 'visitor';
 export type UserProfileType = 'staff' | 'recruitment' | 'visitor';
 
 export interface AuthUser {
@@ -22,7 +33,46 @@ export interface AuthUser {
   department: string;
   role: AppRole;
   profileType: UserProfileType;
+  tenantId?: string;
   createdAt: string;
+}
+
+export interface VendorUser {
+  id: string;
+  username: string;
+  email: string;
+  fullName: string;
+  department: string;
+  role: AppRole;
+  profileType: UserProfileType;
+  createdAt: string;
+}
+
+export interface VendorRegisterInput {
+  companyName: string;
+  panNumber: string;
+  gstNumber: string;
+  address: string;
+  addressMasterId: string;
+  city: string;
+  state: string;
+  country: string;
+  serviceMasterId: string;
+  serviceOther: string;
+  reference: string;
+  contactPerson: string;
+  email: string;
+  phone: string;
+  purchaseBillFileName: string;
+  purchaseBillMimeType: string;
+  purchaseBillDataUrl: string;
+  purchaseBillFileSizeBytes: number;
+}
+
+export interface VendorActionResult {
+  ok: boolean;
+  user?: VendorUser;
+  error?: string;
 }
 
 export interface AuthStatusInfo {
@@ -82,6 +132,7 @@ interface SaviorContextValue {
   setAiMode: (mode: AiMode) => void;
   quickAskAi: (promptText: string, mode?: AiMode) => Promise<void>;
   sendAiMessage: (promptText: string) => Promise<void>;
+  resetAiChat: () => void;
   transferAiToCrm: () => void;
   // Finance-Grade API 3.0 JWT Bearer Auth (kept strictly in JS memory)
   authToken: string | null;
@@ -102,6 +153,12 @@ interface SaviorContextValue {
     password: string;
   }) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
+  // Vendor Registration & Login (public vendor onboarding)
+  vendorToken: string | null;
+  vendorUser: VendorUser | null;
+  vendorRegister: (input: VendorRegisterInput) => Promise<VendorActionResult>;
+  vendorLogin: (email: string, password: string) => Promise<VendorActionResult>;
+  vendorLogout: () => void;
 }
 
 const SaviorContext = createContext<SaviorContextValue | null>(null);
@@ -145,7 +202,7 @@ function getClientGreeting(): string {
 }
 
 function buildWelcomeGreetingMessage(): string {
-  return `${getClientGreeting()} How can I help you today?\n\nAre you contacting us for:\n• New Sales — Product demos, hardware sizing, or enterprise quotes\n• Support / AMC — Reader service, SLA tickets, or technical assistance\n• General Queries — Zero-Trust specs, software modules, offices, or careers\n\nChoose an option below or type your question in the chat.`;
+  return `${getClientGreeting()} Welcome to STJ Electronics (SAVIOR) Enterprise Desk.\n\nHow may I assist you today?\n• New Sales & Sizing: Instant BOM/reader estimates, GST quotations, or a live demo\n• Support & AMC SLA: Offline diagnostics, punch sync help, or 4-hour SLA engineer dispatch\n• Integrations & Specs: Zero-Trust mTLS, SAP/Oracle/Tally API sync, or BIS/TEC credentials\n\nChoose a quick action below or describe your requirement in the chat.`;
 }
 
 export function SaviorProvider({ children }: { children: React.ReactNode }) {
@@ -170,6 +227,10 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
   const [authToken, setAuthToken] = useState<string | null>(null);
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
   const [authStatus, setAuthStatus] = useState<AuthStatusInfo | null>(null);
+
+  // Vendor JWT session kept strictly in React memory
+  const [vendorToken, setVendorToken] = useState<string | null>(null);
+  const [vendorUser, setVendorUser] = useState<VendorUser | null>(null);
 
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -301,6 +362,56 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
     }
   }, [authToken]);
 
+  const vendorRegister = useCallback(
+    async (input: VendorRegisterInput): Promise<VendorActionResult> => {
+      try {
+        const res = await fetch(`${AUTH_BASE}/vendor/register`, {
+          method: 'POST',
+          headers: createFapiHeaders(null, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify(input),
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) {
+          return { ok: false, error: data.error || data.message || 'Vendor registration failed.' };
+        }
+        return { ok: true };
+      } catch {
+        return { ok: false, error: 'Unable to reach authentication server.' };
+      }
+    },
+    []
+  );
+
+  const vendorLogin = useCallback(
+    async (email: string, password: string): Promise<VendorActionResult> => {
+      try {
+        const res = await fetch(`${AUTH_BASE}/vendor/login`, {
+          method: 'POST',
+          headers: createFapiHeaders(null, { 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ email, password }),
+        });
+        const { ok, data, error } = await unwrapFapi<{
+          token?: string;
+          user?: VendorUser;
+        }>(res);
+        if (!ok || !data?.token || !data?.user) {
+          return { ok: false, error: error || 'Vendor login failed.' };
+        }
+        setVendorToken(data.token);
+        setVendorUser(data.user);
+        return { ok: true, user: data.user };
+      } catch {
+        return { ok: false, error: 'Unable to reach authentication server.' };
+      }
+    },
+    []
+  );
+
+  const vendorLogout = useCallback(() => {
+    setVendorToken(null);
+    setVendorUser(null);
+  }, []);
+
   const toggleBasketItem = useCallback((itemName: string) => {
     setQuoteBasket((prev) =>
       prev.includes(itemName) ? prev.filter((item) => item !== itemName) : [...prev, itemName]
@@ -335,11 +446,20 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
         sender: 'user',
         text: trimmed,
       };
+      const nextHistory = [...aiMessages, userMsg].slice(-8).map((m) => ({
+        sender: m.sender,
+        text: m.text.slice(0, 400),
+      }));
       setAiMessages((prev) => [...prev, userMsg]);
       setLastAiRecommendation(buildRecommendationSummary(trimmed, quoteBasket));
       setAiLoading(true);
 
       let replyText = '';
+      let intentCategory: string | undefined;
+      let source: string | undefined;
+      let relatedQuestions: string[] | undefined;
+      let recommendedActions: CopilotRecommendedAction[] | undefined;
+
       try {
         const res = await fetch('/api/v3/ai-copilot', {
           method: 'POST',
@@ -349,11 +469,25 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
             mode: aiMode,
             basket: quoteBasket,
             clientHour: new Date().getHours(),
+            history: nextHistory,
           }),
         });
-        const data = (await res.json()) as { reply?: string; error?: string };
+        const data = (await res.json()) as {
+          reply?: string;
+          error?: string;
+          intentCategory?: string;
+          source?: string;
+          relatedQuestions?: string[];
+          recommendedActions?: CopilotRecommendedAction[];
+        };
         if (res.ok && data.reply) {
           replyText = data.reply;
+          intentCategory = data.intentCategory;
+          source = data.source;
+          relatedQuestions = Array.isArray(data.relatedQuestions) ? data.relatedQuestions : undefined;
+          recommendedActions = Array.isArray(data.recommendedActions)
+            ? data.recommendedActions
+            : undefined;
         } else {
           replyText =
             data.error ||
@@ -361,19 +495,34 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
         }
       } catch {
         replyText =
-          'Network error reaching the SAVIOR AI Copilot service. Please retry or use "Send Recommendation to CRM Form" to submit directly to our engineering team.';
+          'Network error reaching the SAVIOR AI Copilot service. Please retry or use "Request Formal GST Quote" to submit directly to our engineering team.';
       }
 
       const aiMsg: AiMessage = {
         id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         sender: 'ai',
         text: replyText,
+        intentCategory,
+        source,
+        relatedQuestions,
+        recommendedActions,
       };
       setAiMessages((prev) => [...prev, aiMsg]);
       setAiLoading(false);
     },
-    [aiMode, quoteBasket]
+    [aiMessages, aiMode, quoteBasket]
   );
+
+  const resetAiChat = useCallback(() => {
+    setAiMessages([
+      {
+        id: `welcome-${Date.now()}`,
+        sender: 'ai',
+        text: buildWelcomeGreetingMessage(),
+        intentCategory: 'greeting',
+      },
+    ]);
+  }, []);
 
   const quickAskAi = useCallback(
     async (promptText: string, mode: AiMode = 'all-in-one') => {
@@ -385,9 +534,18 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
   );
 
   const transferAiToCrm = useCallback(() => {
-    const basketNote =
-      quoteBasket.length > 0 ? `Selected Items: ${quoteBasket.join(', ')}.\n` : '';
-    setCrmPrefillNotes(`${basketNote}${lastAiRecommendation}`);
+    const userQueries = aiMessages
+      .filter((m) => m.sender === 'user')
+      .map((m) => m.text.trim())
+      .filter(Boolean);
+    const latestAiReply = [...aiMessages].reverse().find((m) => m.sender === 'ai' && m.id !== 'welcome');
+    const summaryParts = [
+      quoteBasket.length > 0 ? `Selected Quote Basket: ${quoteBasket.join(', ')}` : '',
+      userQueries.length > 0 ? `Customer Queries:\n- ${userQueries.slice(-4).join('\n- ')}` : '',
+      latestAiReply ? `Advisor Summary:\n${latestAiReply.text.slice(0, 500)}` : lastAiRecommendation,
+    ].filter(Boolean);
+
+    setCrmPrefillNotes(summaryParts.join('\n\n'));
     setAiDrawerOpen(false);
     navigate('/');
     setTimeout(() => {
@@ -400,7 +558,7 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
         nameInput.focus();
       }
     }, 100);
-  }, [lastAiRecommendation, navigate, quoteBasket]);
+  }, [aiMessages, lastAiRecommendation, navigate, quoteBasket]);
 
   return (
     <SaviorContext.Provider
@@ -420,6 +578,7 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
         setAiMode,
         quickAskAi,
         sendAiMessage,
+        resetAiChat,
         transferAiToCrm,
         authToken,
         currentUser,
@@ -429,6 +588,11 @@ export function SaviorProvider({ children }: { children: React.ReactNode }) {
         registerEmployee,
         bootstrapAdmin,
         logout,
+        vendorToken,
+        vendorUser,
+        vendorRegister,
+        vendorLogin,
+        vendorLogout,
       }}
     >
       {children}

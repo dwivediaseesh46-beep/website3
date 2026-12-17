@@ -87,11 +87,11 @@ export function CRMPage() {
       {message.text && (
         <div
           className={`rounded-lg p-gutter-md mb-gutter-md flex items-center gap-3 ${
-            message.type === 'success' ? 'bg-green-50/50 border border-green-200/50 text-green-700' : 'bg-red-50/50 border border-red-200/50 text-red-700'
+            message.type === 'success' ? 'bg-success-container/60 border border-success/40 text-on-success-container' : 'bg-error-container/60 border border-error/40 text-on-error-container'
           }`}
         >
           <span className={`material-symbols-outlined ${
-            message.type === 'success' ? 'text-green-600' : 'text-red-600'
+            message.type === 'success' ? 'text-success' : 'text-error'
           }`}>{message.type === 'success' ? 'check_circle' : 'error'}</span>
           <span className="font-body text-body-md">{message.text}</span>
         </div>

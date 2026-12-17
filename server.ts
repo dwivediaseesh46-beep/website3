@@ -81,6 +81,7 @@ import {
   updateAssessmentMaster,
   updateCopilotQa,
   updateUserRoleAndProfile,
+  updateUserDetails,
   updateVacancyStatus,
   upsertEnvAdminUser,
   upsertInterviewSchedule,
@@ -91,6 +92,61 @@ import {
   UserProfileType,
   UpdateAssessmentMasterInput,
   verifyPassword,
+  listRoles,
+  findRoleByCodeOrId,
+  createRoleRecord,
+  updateRoleRecord,
+  softDeleteRoleRecord,
+  listCustomFields,
+  createCustomFieldDef,
+  updateCustomFieldDef,
+  softDeleteCustomFieldDef,
+  upsertCustomFieldValues,
+  listCustomFieldValues,
+  listKpiMetrics,
+  createKpiMetric,
+  updateKpiMetric,
+  softDeleteKpiMetric,
+  listKpiTargets,
+  createKpiTarget,
+  updateKpiTarget,
+  listKpiResults,
+  createKpiResult,
+  listSalaryStructures,
+  createSalaryStructure,
+  updateSalaryStructure,
+  softDeleteSalaryStructure,
+  listSalaryComponents,
+  createSalaryComponent,
+  deleteSalaryComponent,
+  listPayrollRuns,
+  createPayrollRun,
+  updateCandidateApplicationStatus,
+  listRecruitmentInterviews,
+  createRecruitmentInterview,
+  listRecruitmentOffers,
+  findOfferForCandidate,
+  createRecruitmentOffer,
+  confirmRecruitmentOffer,
+  upsertCandidateDossier,
+  createInterviewPassRecord,
+  createRecruitmentResignationRecord,
+  listLmsQuestions,
+  createLmsQuestion,
+  updateLmsQuestion,
+  deleteLmsQuestion,
+  gradeAndSaveLmsTest,
+  listTrainings,
+  createTraining,
+  updateTraining,
+  softDeleteTraining,
+  listTrainingEnrollments,
+  createTrainingEnrollment,
+  updateTrainingEnrollment,
+  listVendorMasterAddresses,
+  listVendorMasterServices,
+  registerVendorRecord,
+  registerCustomerRecord,
 } from './db.ts';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -268,7 +324,22 @@ function isInternalStaff(user: { role: string; profileType: string }): boolean {
 }
 
 function isAdminOrTenantAdmin(role: string): boolean {
-  return role === 'tenantadmin' || role === 'admin';
+  return role === 'tenantadmin' || role === 'admin' || role === 'approver';
+}
+
+function parseAppRole(raw: unknown): AppRole | null {
+  if (
+    raw === 'tenantadmin' ||
+    raw === 'admin' ||
+    raw === 'approver' ||
+    raw === 'customer' ||
+    raw === 'vendor' ||
+    raw === 'viewer' ||
+    raw === 'visitor'
+  ) {
+    return raw;
+  }
+  return null;
 }
 
 function safeEqualText(a: string, b: string): boolean {
@@ -410,7 +481,12 @@ const SAVIOR_SYSTEM_INSTRUCTION = `You are the SAVIOR Enterprise Solutions Copil
 - 40+ years of indigenous in-house biometric hardware & software R&D and manufacturing in India.
 - Scale: 30,000+ site installations, 15,000+ enterprise AMC customers, 50+ regional support hubs across India.
 - ISO Certified: ISO 9000 (Quality Management) and ISO 27000 (Information Security); CRISIL SE1A rated since 2005.
-- NIST 805 Standard Qualified using Zero-Trust Architecture (ZTA), DPDP Act 2023 compliant, TLS 1.2/1.3, PQC compliant, Finance-Grade API 3.0 standard with UUID v4 identifiers and JWT Bearer authentication.
+- Product Capacity & Systems:
+  - Face Recognition Readers (FT-1xxx / FT2xx / FT3xx): 500, 1,000, 3,000, 5,000, 10,000, 30,000, 50,000, and up to 1,00,000 (1 Lakh) faces capacity with 1,30,000 (1.3 Lakh) offline transaction records capacity.
+  - Fingerprint Readers (8xxx / 88xx / 89xx): 500, 3,000, 5,000, and 10,000 user capacity models with battery backup.
+  - Smart Card Readers (7xxx / 78xx / 79xx): Non-duplicatable 13.56 MHz Mifare/DESFire with 1,30,000 (1.3 Lakh) transaction capacity.
+  - Rugged Industrial Readers (MB / MX IP65): 500–10,000 users.
+  - Camera & Mobile/Tablet Systems: CCTV-Based Attendance Monitoring System (AI face recognition on IP CCTV feeds) and Mobile-Based & Tablet-Based Face Attendance Systems (iOS/Android GPS liveness + Tablet 1:N kiosks).
 - Enterprise portals include Employee Zone (4 RBAC roles: tenantadmin, admin, viewer, visitor), Recruitment Candidate Portal (with HR interview confirmation, document upload, and interview calendar sync), and Visitor Pass Gate Portal (with request, admin approval, emailed credentials link, photo + visit hours confirmation).`;
 
 function buildApiRouter(): Router {
@@ -710,11 +786,64 @@ function buildApiRouter(): Router {
       return;
     }
     if (!isAdminOrTenantAdmin(session.role)) {
-      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin or TenantAdmin access required.');
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin, TenantAdmin, or Approver access required.');
       return;
     }
     const users = listAllUsers(200);
-    fapiEnvelopeJson(res, 200, { ok: true, users, count: users.length });
+    const payload = { ok: true, users, count: users.length, tenantId: session.tenantId || 'T20261215000001' };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/settings/users', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      fapiEnvelopeError(res, 401, 'AUTH_REQUIRED', 'Valid JWT Bearer authentication required.');
+      return;
+    }
+    if (!isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Only Admin or TenantAdmin can create accounts.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+    const username =
+      typeof body.username === 'string' && body.username.trim()
+        ? body.username.trim().toLowerCase()
+        : email;
+    const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+    const department =
+      typeof body.department === 'string' && body.department.trim()
+        ? body.department.trim()
+        : 'Embedded R&D (Okhla HQ)';
+    const password = typeof body.password === 'string' ? body.password : '';
+    const role = parseAppRole(body.role);
+    const profileRaw = body.profileType;
+    const profileType: UserProfileType =
+      profileRaw === 'recruitment' || profileRaw === 'visitor' || profileRaw === 'staff'
+        ? profileRaw
+        : role === 'visitor'
+          ? 'visitor'
+          : 'staff';
+
+    if (!email || !email.includes('@') || !fullName || password.length < 8 || !role) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Valid email, full name, role, and password (min 8 chars) are required.');
+      return;
+    }
+    if (findUserByIdentifier(email) || findUserByIdentifier(username)) {
+      fapiEnvelopeError(res, 409, 'DUPLICATE_ACCOUNT', 'Email or username already exists.');
+      return;
+    }
+    const user = createUser({
+      email,
+      username,
+      fullName: fullName.slice(0, 120),
+      department: department.slice(0, 120),
+      role,
+      profileType,
+      password,
+    });
+    const payload = { ok: true, user };
+    fapiEnvelopeJson(res, 201, payload, payload);
   });
 
   router.patch('/settings/users/:id', (req: Request, res: Response) => {
@@ -729,16 +858,14 @@ function buildApiRouter(): Router {
     }
     const { id } = req.params;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const roleRaw = body.role;
-    const nextRole: AppRole | null =
-      roleRaw === 'tenantadmin' ||
-      roleRaw === 'admin' ||
-      roleRaw === 'viewer' ||
-      roleRaw === 'visitor'
-        ? roleRaw
-        : null;
-    if (!nextRole) {
-      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Role must be tenantadmin, admin, viewer, or visitor.');
+    const existing = findUserById(id);
+    if (!existing) {
+      fapiEnvelopeError(res, 404, 'USER_NOT_FOUND', 'User not found.');
+      return;
+    }
+    const nextRole: AppRole = body.role !== undefined ? (parseAppRole(body.role) ?? existing.role) : existing.role;
+    if (body.role !== undefined && !parseAppRole(body.role)) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Invalid role specified.');
       return;
     }
     const profileRaw = body.profileType;
@@ -747,13 +874,19 @@ function buildApiRouter(): Router {
         ? profileRaw
         : nextRole === 'visitor'
           ? 'visitor'
-          : 'staff';
-    const updated = updateUserRoleAndProfile(id, nextRole, nextProfile);
+          : existing.profileType;
+    const updated = updateUserDetails(id, {
+      fullName: typeof body.fullName === 'string' ? body.fullName : undefined,
+      department: typeof body.department === 'string' ? body.department : undefined,
+      role: nextRole,
+      profileType: nextProfile,
+    });
     if (!updated) {
       fapiEnvelopeError(res, 404, 'USER_NOT_FOUND', 'User not found.');
       return;
     }
-    fapiEnvelopeJson(res, 200, { ok: true, user: updated });
+    const payload = { ok: true, user: updated };
+    fapiEnvelopeJson(res, 200, payload, payload);
   });
 
   router.delete('/settings/users/:id', (req: Request, res: Response) => {
@@ -777,7 +910,8 @@ function buildApiRouter(): Router {
       return;
     }
     deleteUserById(id);
-    fapiEnvelopeJson(res, 200, { ok: true, id });
+    const payload = { ok: true, id, softDeleted: true };
+    fapiEnvelopeJson(res, 200, payload, payload);
   });
 
   router.get('/settings/smtp', (req: Request, res: Response) => {
@@ -1110,14 +1244,7 @@ function buildApiRouter(): Router {
         ? body.department.trim()
         : 'Embedded R&D (Okhla HQ)';
     const password = typeof body.password === 'string' ? body.password : '';
-    const roleRaw = body.role;
-    const role: AppRole | null =
-      roleRaw === 'tenantadmin' ||
-      roleRaw === 'admin' ||
-      roleRaw === 'viewer' ||
-      roleRaw === 'visitor'
-        ? roleRaw
-        : null;
+    const role = parseAppRole(body.role);
     const profileRaw = body.profileType;
     const profileType: UserProfileType =
       profileRaw === 'recruitment' || profileRaw === 'visitor' || profileRaw === 'staff'
@@ -1131,7 +1258,7 @@ function buildApiRouter(): Router {
         res,
         400,
         'VALIDATION_ERROR',
-        'Valid email, full name, role (tenantadmin/admin/viewer/visitor), and password (min 8 chars) are required.'
+        'Valid email, full name, role, and password (min 8 chars) are required.'
       );
       return;
     }
@@ -1171,20 +1298,13 @@ function buildApiRouter(): Router {
 
     const { id } = req.params;
     const body = (req.body ?? {}) as Record<string, unknown>;
-    const roleRaw = body.role;
-    const nextRole: AppRole | null =
-      roleRaw === 'tenantadmin' ||
-      roleRaw === 'admin' ||
-      roleRaw === 'viewer' ||
-      roleRaw === 'visitor'
-        ? roleRaw
-        : null;
+    const nextRole = parseAppRole(body.role);
     if (!nextRole) {
       fapiError(
         res,
         400,
         'VALIDATION_ERROR',
-        'Role must be one of: tenantadmin, admin, viewer, visitor.'
+        'Invalid role specified.'
       );
       return;
     }
@@ -1380,14 +1500,146 @@ function buildApiRouter(): Router {
     return ranked;
   }
 
+  interface CopilotRecommendedAction {
+    id: string;
+    label: string;
+    kind: 'crm' | 'route' | 'prompt';
+    target: string;
+  }
+
+  interface CopilotBuiltReply {
+    reply: string;
+    intentCategory: string;
+    relatedQuestions: string[];
+    recommendedActions: CopilotRecommendedAction[];
+  }
+
+  function isSupportOrDiagnosticIntent(q: string, mode: string): boolean {
+    if (
+      q.includes('offline') || q.includes('not working') || q.includes('not syncing') ||
+      q.includes('sync fail') || q.includes('ping') || q.includes('fault') || q.includes('error') ||
+      q.includes('broken') || q.includes('repair') || q.includes('ticket') || q.includes('complaint') ||
+      q.includes('troubleshoot') || q.includes('diagnostic') || q.includes('not matching') ||
+      q.includes('recognition fail') || q.includes('punch missing') || q.includes('missing punch') ||
+      q.includes('relay') || q.includes('door not opening') || q.includes('amc') ||
+      q.includes('maintenance') || q.includes('service hub') || q.includes('engineer dispatch') ||
+      q.includes('sla') || q.includes('firmware')
+    ) {
+      return true;
+    }
+    if (mode === 'amc' && !q.includes('new') && !q.includes('quote') && !q.includes('buy') && !q.includes('price')) {
+      return true;
+    }
+    return false;
+  }
+
+  function buildActionsForIntent(intentCategory: string): CopilotRecommendedAction[] {
+    switch (intentCategory) {
+      case 'support_troubleshoot':
+      case 'amc_sla':
+        return [
+          { id: 'act-amc', label: 'Open AMC Support Portal', kind: 'route', target: '/support-portal' },
+          { id: 'act-desk', label: 'Regional Service Hubs', kind: 'route', target: '/support-sales-desk' },
+          { id: 'act-crm-sup', label: 'Log Priority Escalation', kind: 'crm', target: 'crm' },
+        ];
+      case 'hardware_advisory':
+        return [
+          { id: 'act-readers', label: 'Explore Biometric Readers', kind: 'route', target: '/readers' },
+          { id: 'act-crm-hw', label: 'Request Hardware BOM & Quote', kind: 'crm', target: 'crm' },
+        ];
+      case 'integration_api':
+      case 'sales_demo':
+        return [
+          { id: 'act-suite', label: 'Explore Enterprise Modules', kind: 'route', target: '/ai-solutions' },
+          { id: 'act-crm-demo', label: 'Schedule Live Architecture Demo', kind: 'crm', target: 'crm' },
+        ];
+      case 'sales_sizing':
+      case 'sales_commercial':
+        return [
+          { id: 'act-crm-quote', label: 'Request Formal GST Quote', kind: 'crm', target: 'crm' },
+          { id: 'act-readers-s', label: 'Compare Reader Models', kind: 'route', target: '/readers' },
+        ];
+      default:
+        return [
+          { id: 'act-quote', label: 'Send Enquiry to CRM Form', kind: 'crm', target: 'crm' },
+          { id: 'act-modules', label: 'Browse All Modules', kind: 'route', target: '/all-modules' },
+        ];
+    }
+  }
+
+  function getContextualFollowUps(intentCategory: string, activeQas: DbCopilotQa[]): string[] {
+    switch (intentCategory) {
+      case 'support_troubleshoot':
+      case 'amc_sla':
+        return [
+          'How do I troubleshoot a SAVIOR reader showing Offline or not syncing punches?',
+          'What does SAVIOR Annual Maintenance Contract (AMC) include and what is the SLA?',
+          'What should I do if face or fingerprint verification fails or punches show delayed?',
+        ];
+      case 'sales_sizing':
+      case 'sales_commercial':
+        return [
+          'How does the general purchase, quotation, and Purchase Order (PO) process work?',
+          'How are SAVIOR software licenses and On-Premises vs SaaS billed?',
+          'What warranty, delivery timeline, and installation support are included on purchase?',
+        ];
+      case 'hardware_advisory':
+        return [
+          'What happens if internet or LAN goes down? Do SAVIOR readers store punches offline?',
+          'Quote for 250 employees across 2 offices',
+          'How does SAVIOR CLMS enforce contractor headcount quotas and gate turnstile blocking?',
+        ];
+      case 'integration_api':
+        return [
+          'How does SAVIOR Zero-Trust Architecture (ZTA) and API 3.0 work?',
+          'How are SAVIOR software licenses and On-Premises vs SaaS billed?',
+          'Request a live technical walkthrough & SAP/ERP integration demo',
+        ];
+      default:
+        return activeQas.slice(0, 4).map((item) => item.question);
+    }
+  }
+
+  function inferIntentFromQa(qa: DbCopilotQa): string {
+    const cat = (qa.category || '').toLowerCase();
+    if (cat === 'support' || qa.mode === 'amc') return 'amc_sla';
+    if (cat === 'purchase') return 'sales_commercial';
+    if (cat === 'integration') return 'integration_api';
+    if (cat === 'hardware') return 'hardware_advisory';
+    return 'knowledge_base';
+  }
+
+  const NON_NAME_WORDS = new Set([
+    'looking', 'interested', 'facing', 'contacting', 'enquiring', 'inquiring', 'asking',
+    'calling', 'writing', 'trying', 'working', 'checking', 'here', 'from', 'having',
+    'getting', 'unable', 'not', 'planning', 'purchasing', 'buying', 'renewing', 'using',
+    'need', 'needing', 'want', 'wanting', 'seeking', 'searching', 'new',
+    'sales', 'support', 'amc', 'quote', 'pricing', 'price', 'demo', 'reader', 'readers',
+    'fine', 'good', 'great', 'okay', 'ok', 'well', 'doing', 'sorry', 'back', 'online',
+    'offline', 'experiencing', 'reporting', 'sending', 'team', 'sir',
+    'madam', 'savior', 'copilot', 'stj', 'customer', 'vendor', 'hr', 'it', 'admin',
+    'how', 'hoe', 'who', 'what', 'where', 'when', 'why', 'which', 'can', 'could', 'would',
+    'please', 'pls', 'plz', 'tell', 'help', 'and', 'or', 'for', 'about', 'regarding', 'with',
+  ]);
+
+  function toTitleCaseName(raw: string): string {
+    return raw
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1).toLowerCase())
+      .join(' ');
+  }
+
   function getTimeOfDayGreeting(clientHour: number | null, normalizedPrompt: string): string {
-    if (/\b(good\s*morning|goo\s*morn|goo\s*orn|gm)\b/.test(normalizedPrompt)) {
+    if (/\b(good\s*morn[a-z]*|goo\s*morn[a-z]*|goo\s*orn|morinh|morninh|gm)\b/.test(normalizedPrompt)) {
       return 'Good morning!';
     }
-    if (/\b(good\s*afternoon|afernoon|afternoon|ga)\b/.test(normalizedPrompt)) {
+    if (/\b(good\s*af[a-z]*noon|afernoon|afternoon|aftrnoon|ga)\b/.test(normalizedPrompt)) {
       return 'Good afternoon!';
     }
-    if (/\b(good\s*evening|evening|ge)\b/.test(normalizedPrompt)) {
+    if (/\b(good\s*even[a-z]*|evening|evning|ge)\b/.test(normalizedPrompt)) {
       return 'Good evening!';
     }
     let hour = clientHour;
@@ -1402,59 +1654,143 @@ function buildApiRouter(): Router {
     return 'Good evening!';
   }
 
-  function extractGreetingAndRemainder(prompt: string): { hasGreeting: boolean; remainder: string } {
-    const cleaned = prompt.trim();
+  function extractGreetingAndRemainder(prompt: string): {
+    hasGreeting: boolean;
+    visitorName: string | null;
+    remainder: string;
+  } {
+    let working = prompt.trim();
     const greetingPrefixRe =
-      /^(?:(?:hi+|hello+|hey+|namaste|greetings|good\s*(?:morning|afternoon|evening|day)|goo\s*(?:morn|orn|morning|afternoon|evening)|(?:good\s*)?afernoon|gm|ga|ge|how\s+are\s+you)(?:\s+team|\s+savior|\s+copilot|\s+sir|\s+madam)?[\s,!.:;-]*)+/i;
-    const match = cleaned.match(greetingPrefixRe);
-    if (!match || match[0].length === 0) {
-      return { hasGreeting: false, remainder: cleaned };
+      /^(?:(?:hi+|hello+|hey+|hlo+|namaste|greetings|good\s*(?:morn[a-z]*|af[a-z]*noon|even[a-z]*|day)|goo\s*(?:morn[a-z]*|orn|af[a-z]*noon|even[a-z]*)|(?:good\s*)?(?:afernoon|aftrnoon|morinh|morninh)|gm|ga|ge|how\s+(?:are\s+you|r\s+u|can\s+you\s+help))(?:\s+team|\s+savior|\s+copilot|\s+sir|\s+madam)?[\s,!.:;-]*)+/i;
+    const match = working.match(greetingPrefixRe);
+    let hasGreeting = Boolean(match && match[0].length > 0);
+    if (hasGreeting && match) {
+      working = working.slice(match[0].length).trim();
     }
-    const remainder = cleaned.slice(match[0].length).trim();
-    return { hasGreeting: true, remainder };
+
+    // Strip self-introduction like "iam ashu", "i am Ashu", "i'm Rahul", "my name is Priya", "this is Vikram"
+    let visitorName: string | null = null;
+    const introRe =
+      /^(?:(?:i\s+am|i'm|iam|im|my\s+name\s+is|this\s+is|myself)\s+)([a-zA-Z]{2,20})(?:\s+([a-zA-Z]{2,20}))?(?:\s+here)?[\s,!.:;-]*/i;
+    const introMatch = working.match(introRe);
+    if (introMatch) {
+      const firstWord = introMatch[1].toLowerCase();
+      const secondWord = introMatch[2]?.toLowerCase() ?? '';
+      if (!NON_NAME_WORDS.has(firstWord)) {
+        const useSecond = secondWord.length >= 2 && !NON_NAME_WORDS.has(secondWord);
+        const consumedName = useSecond ? `${introMatch[1]} ${introMatch[2]}` : introMatch[1];
+        visitorName = toTitleCaseName(consumedName);
+        hasGreeting = true;
+        // Consume only up to the end of the matched name (+ optional trailing punctuation/here)
+        const afterFirstOnly = useSecond
+          ? working.slice(introMatch[0].length).trim()
+          : working
+              .replace(
+                new RegExp(
+                  `^(?:(?:i\\s+am|i'm|iam|im|my\\s+name\\s+is|this\\s+is|myself)\\s+)${introMatch[1]}(?:\\s+here)?[\\s,!.:;-]*`,
+                  'i'
+                ),
+                ''
+              )
+              .trim();
+        working = afterFirstOnly;
+      }
+    }
+
+    // Optional trailing greeting/small-talk right after intro (e.g. "hi iam ashu how can you help")
+    const trailingSmallTalkRe = /^(?:how\s+(?:are\s+you|r\s+u)|(?:how|hoe)\s+can\s+(?:(?:u|you)\s+)?help(?:\s+(?:me|you))?)[\s?!.,;:-]*/i;
+    const trailMatch = working.match(trailingSmallTalkRe);
+    if (trailMatch && trailMatch[0].length > 0 && working.length === trailMatch[0].length) {
+      hasGreeting = true;
+      working = '';
+    }
+
+    return { hasGreeting, visitorName, remainder: working };
   }
 
   function isPureGreetingOrSmallTalk(normalizedText: string): boolean {
     if (!normalizedText) return true;
     const exactSmallTalk = new Set([
-      'hi', 'hello', 'hey', 'namaste', 'good morning', 'good afternoon', 'good evening',
-      'how are you', 'how can you help', 'how can i help', 'can you help me', 'can you help',
+      'hi', 'hii', 'hiii', 'hello', 'hey', 'hlo', 'namaste',
+      'good morning', 'goo morn', 'goo morinh', 'good afternoon', 'good evening',
+      'how are you', 'how r u', 'hw r u', 'how are u', 'how you doing',
+      'how can you help', 'how can u help', 'how can i help', 'can you help me', 'can you help',
+      'hoe can help you', 'how can help', 'whats up', 'sup',
       'help', 'help me', 'menu', 'start', 'anyone there', 'is anyone there', 'hi there',
     ]);
     return exactSmallTalk.has(normalizedText);
   }
 
-  function buildGreetingWelcomeMessage(greeting: string, basketNote: string): string {
-    return `${greeting} How can I help you today?\n\nAre you contacting us for:\n• New Sales — Biometric hardware, Time Office, CLMS, Payroll, pricing, or a live demo\n• Support / AMC — Reader servicing, SLA tickets, maintenance, or field engineer help\n• General Queries — Zero-Trust security, mobile HRMS, office locations, or careers\n\nPlease tell me what you need below and I will answer right away.${basketNote}`;
+  function formatPersonalGreeting(greeting: string, visitorName?: string | null): string {
+    if (!visitorName) return greeting;
+    const base = greeting.replace(/!+$/, '');
+    return `${base}, ${visitorName}!`;
+  }
+
+  function buildGreetingWelcomeMessage(
+    greeting: string,
+    basketNote: string,
+    visitorName?: string | null
+  ): string {
+    const personalGreeting = formatPersonalGreeting(greeting, visitorName);
+    const welcomeLine = visitorName
+      ? `${personalGreeting} Warm welcome to STJ Electronics (SAVIOR) Enterprise Desk — great to meet you, ${visitorName}!`
+      : `${personalGreeting} Welcome to STJ Electronics (SAVIOR) Enterprise Desk.`;
+    return `${welcomeLine}\n\nHow can I help you today?\n• New Sales & Pricing: Instant hardware sizing, formal GST quotes, PO guidance, or a live demo\n• Technical Support & AMC: Offline reader troubleshooting, sync diagnostics, or 4-hour SLA engineer help\n• General & Integrations: SAP/Oracle/Tally API sync, Zero-Trust mTLS, or BIS/TEC specs\n\nJust tell me what you're looking for (or pick a quick option below), and I'll assist you right away!${basketNote}`;
   }
 
   function tryBuildHeadcountSizingReply(
     prompt: string,
+    mode: string,
     greetingPrefix: string,
     basketNote: string
   ): string | null {
     const q = normalizeCopilotText(prompt);
+    if (isSupportOrDiagnosticIntent(q, mode)) return null;
+
     const hcMatch = prompt.match(
       /(\d{2,6})\s*\+?\s*(?:employees|employee|workers|worker|staff|headcount|users|people|members|labour|labor)/i
     );
-    const locMatch = prompt.match(
-      /(\d{1,3})\s*\+?\s*(?:locations|location|sites|site|plants|plant|factories|factory|branches|branch|offices|office|gates|gate)/i
+    const readerMatch = prompt.match(
+      /(\d{1,4})\s*\+?\s*(?:readers|reader|devices|device|terminals|terminal|machines|machine|doors|door|gates|gate)/i
     );
-    if (!hcMatch && !locMatch) return null;
+    const locMatch = prompt.match(
+      /(\d{1,3})\s*\+?\s*(?:locations|location|sites|site|plants|plant|factories|factory|branches|branch|offices|office)/i
+    );
+    if (!hcMatch && !locMatch && !readerMatch) return null;
 
     const headcount = hcMatch ? Math.max(10, Number(hcMatch[1])) : 100;
     const locations = locMatch ? Math.max(1, Number(locMatch[1])) : 1;
-    const readersPerLoc = Math.max(1, Math.ceil(headcount / 60));
-    const totalReaders = locations * readersPerLoc;
-
     const isIndustrial =
       q.includes('factory') || q.includes('plant') || q.includes('mine') || q.includes('steel') ||
-      q.includes('cement') || q.includes('industrial') || q.includes('dust') || q.includes('worker');
-    const readerModel = isIndustrial
-      ? 'SAVIOR Industrial Series (MB/MX IP65) or 88xx/89xx Fingerprint + Smart Card'
-      : 'SAVIOR FT2xx / FT3xx AI Dual-Lens Face + Smart Card';
+      q.includes('cement') || q.includes('industrial') || q.includes('dust') || q.includes('worker') ||
+      q.includes('labour') || q.includes('labor') || q.includes('contractor');
+    const ratio = isIndustrial ? 45 : 65;
+    const readersPerLoc = readerMatch
+      ? Math.max(1, Math.ceil(Number(readerMatch[1]) / locations))
+      : Math.max(1, Math.ceil(headcount / (locations * ratio)));
+    const totalReaders = readerMatch ? Math.max(1, Number(readerMatch[1])) : locations * readersPerLoc;
 
-    return `${greetingPrefix}Here is an instant SAVIOR architecture recommendation for ~${headcount} personnel across ${locations} site(s):\n• Estimated Terminals: ~${totalReaders} reader(s) (${readersPerLoc} per location)\n• Recommended Hardware: ${readerModel} (LAN / PoE / mTLS Zero-Trust)\n• Recommended Software: Time Office (TOS) + Access Control${q.includes('contract') || q.includes('labour') || q.includes('worker') ? ' + CLMS (Contract Labour)' : ''}${q.includes('payroll') ? ' + Payroll' : ''} + Trusight BI\n\nClick "Send Recommendation to CRM Form" below to share this sizing with STJ Enterprise Sales for a formal commercial proposal.${basketNote}`;
+    const readerModel = isIndustrial
+      ? 'SAVIOR Rugged Industrial Series (MB/MX IP65) + 88xx/89xx Fingerprint & Smart Card'
+      : 'SAVIOR FT2xx / FT3xx AI Dual-Lens Face Recognition + Smart Card';
+
+    const softwareStack = [
+      'Time Office (TOS)',
+      'Access Control',
+      isIndustrial || q.includes('clms') || q.includes('contractor') ? 'CLMS (Contract Labour)' : null,
+      q.includes('payroll') || q.includes('salary') ? 'Payroll & Statutory' : null,
+      q.includes('mobile') || q.includes('field') || q.includes('gps') ? 'Mobile HRMS (Geo-Fence)' : null,
+      'Trusight BI Analytics',
+    ]
+      .filter(Boolean)
+      .join(' + ');
+
+    const scopeSummary = readerMatch
+      ? `${totalReaders} terminal(s)/gate(s) across ${locations} site(s)`
+      : `~${headcount} personnel across ${locations} site(s)`;
+
+    return `${greetingPrefix}Executive Sizing & Architecture Recommendation (${scopeSummary}):\n• Recommended Terminals: ~${totalReaders} unit(s) (${readersPerLoc} per location; 100k–500k offline punch buffer each)\n• Suggested Hardware Tier: ${readerModel} (LAN / PoE / Zero-Trust mTLS)\n• Software Modules: ${softwareStack}\n• Commercial Options: Available in On-Premises Perpetual License or Annual Cloud SaaS with OEM Warranty & optional 4-Hour SLA AMC\n\nNext Step: Click "Request Formal GST Quote" below to forward this exact sizing to STJ Enterprise Sales, or let me know your preferred ERP integration (SAP/Oracle/Tally/Zoho).${basketNote}`;
   }
 
   function buildOfflineCopilotFallback(
@@ -1463,150 +1799,281 @@ function buildApiRouter(): Router {
     basket: string[],
     activeQas: DbCopilotQa[],
     clientHour: number | null,
-    hasGreetingPrefix: boolean
-  ): { reply: string; relatedQuestions: string[] } {
+    hasGreetingPrefix: boolean,
+    history: Array<{ sender: string; text: string }> = [],
+    visitorName: string | null = null
+  ): CopilotBuiltReply {
     const q = normalizeCopilotText(prompt);
     const greeting = getTimeOfDayGreeting(clientHour, q);
-    const greetingPrefix = hasGreetingPrefix ? `${greeting} ` : '';
+    const personalized = formatPersonalGreeting(greeting, visitorName);
+    const greetingPrefix = hasGreetingPrefix ? `${personalized}\n\n` : '';
     const basketNote =
-      basket.length > 0 ? `\n\nYour Quote Basket (${basket.length}): ${basket.join(', ')}` : '';
-    const topSuggestions = activeQas.slice(0, 4).map((item) => item.question);
+      basket.length > 0 ? `\n\nSelected Quote Basket (${basket.length}): ${basket.join(', ')}` : '';
 
     if (isPureGreetingOrSmallTalk(q)) {
       return {
-        reply: buildGreetingWelcomeMessage(greeting, basketNote),
-        relatedQuestions: topSuggestions,
+        reply: buildGreetingWelcomeMessage(greeting, basketNote, visitorName),
+        intentCategory: 'greeting',
+        relatedQuestions: getContextualFollowUps('greeting', activeQas),
+        recommendedActions: buildActionsForIntent('greeting'),
       };
     }
 
-    const sizingReply = tryBuildHeadcountSizingReply(prompt, greetingPrefix, basketNote);
+    const sizingReply = tryBuildHeadcountSizingReply(prompt, mode, greetingPrefix, basketNote);
     if (sizingReply) {
       return {
         reply: sizingReply,
-        relatedQuestions: topSuggestions,
+        intentCategory: 'sales_sizing',
+        relatedQuestions: getContextualFollowUps('sales_sizing', activeQas),
+        recommendedActions: buildActionsForIntent('sales_sizing'),
       };
     }
 
     if (
-      q.includes('thank') || q.includes('thanks') || q.includes('bye') || q.includes('okay') || q === 'ok'
+      q.includes('thank') || q.includes('thanks') || q.includes('bye') || q === 'ok' || q === 'okay'
     ) {
       return {
-        reply: `${greetingPrefix}You're welcome! Let me know anytime if you need help with New Sales, General Purchase, Support / AMC, or any query about STJ Electronics & SAVIOR.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}You're welcome! STJ Electronics & SAVIOR Enterprise Support are available whenever you need assistance with commercial quotes, deployment architecture, or AMC SLA tickets.${basketNote}`,
+        intentCategory: 'general',
+        relatedQuestions: activeQas.slice(0, 4).map((item) => item.question),
+        recommendedActions: buildActionsForIntent('general'),
       };
     }
 
-    // Purchase Sub-Intent 1: GST, Payment Terms, Invoice & Billing
+    // Check recent assistant context for short conversational follow-ups
+    const lastBotText = [...history]
+      .reverse()
+      .find((m) => m.sender === 'ai')
+      ?.text.toLowerCase() ?? '';
+    const isShortFollowUp = q.split(' ').length <= 6;
+
+    // 1. Technical Support Diagnostics — Reader Offline / LAN / Sync Failures
+    if (
+      q.includes('offline') || q.includes('not syncing') || q.includes('sync fail') ||
+      q.includes('not pinging') || q.includes('ping') || q.includes('communication error') ||
+      q.includes('punch missing') || q.includes('missing punch') || q.includes('punch not coming')
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Technical Support — Reader Offline / Sync Recovery Checklist:\n1. Power & Physical Link: Confirm 12V DC / PoE adapter stability and verify solid Link/Activity LEDs on the RJ45 LAN port.\n2. IP & Firewall Check: Ping the terminal IP from your Time Office server and ensure HTTPS/mTLS port 443 and gateway routing are open.\n3. Push Service & Buffer Health: Confirm the SAVIOR Communication / Push Listener service is active (punches remain safely queued in 100k–500k non-volatile reader memory).\n4. Rapid Escalation: Note your device serial number and open a priority ticket in the AMC Support Portal or call +91 11 6564 6000 for our 4-hour SLA field engineer desk.${basketNote}`,
+        intentCategory: 'support_troubleshoot',
+        relatedQuestions: getContextualFollowUps('support_troubleshoot', activeQas),
+        recommendedActions: buildActionsForIntent('support_troubleshoot'),
+      };
+    }
+
+    // 2. Technical Support Diagnostics — Biometric Verification / Turnstile Relay / Firmware
+    if (
+      q.includes('not matching') || q.includes('recognition fail') || q.includes('face fail') ||
+      q.includes('fingerprint fail') || q.includes('door not opening') || q.includes('turnstile not') ||
+      q.includes('relay') || q.includes('firmware') || q.includes('slow recognition')
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Technical Support — Recognition & Gate Relay Diagnostics:\n• Face Terminals (FT2xx / FT3xx): Eliminate direct harsh backlight behind the user, clean both IR & optical lenses, and re-enroll at arm's length.\n• Fingerprint (88xx / 89xx): Clean the optical prism with a dry lint-free cloth and enroll 2–3 fingers per shop-floor user.\n• Gate / Turnstile Relay: Verify dry-contact relay duration (typically 1–3 seconds), user access-group validity, and CLMS quota status.\n• Remote AMC Help: Share the reader model and firmware build in the AMC Support Portal or call +91 11 6564 6000 for remote engineer diagnostics.${basketNote}`,
+        intentCategory: 'support_troubleshoot',
+        relatedQuestions: getContextualFollowUps('support_troubleshoot', activeQas),
+        recommendedActions: buildActionsForIntent('support_troubleshoot'),
+      };
+    }
+
+    // 3. Support / AMC SLA / Renewal / Engineer Dispatch
+    if (
+      q.includes('support') || q.includes('amc') || q.includes('repair') || q.includes('ticket') ||
+      q.includes('not working') || q.includes('fault') || q.includes('engineer') ||
+      q.includes('service') || q.includes('maintenance') || q.includes('sla') ||
+      q.includes('complaint') || q.includes('troubleshoot') || mode === 'amc'
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Enterprise Support & Pan-India AMC Desk (50+ Engineering Hubs):\n• 4-Hour Enterprise SLA: Priority L2/L3 remote troubleshooting and on-site engineer dispatch across India.\n• AMC Coverage Options: Comprehensive AMC (includes spare PCBs, sensors, preventive maintenance & firmware upgrades) or Non-Comprehensive AMC.\n• Actionable Support Channels:\n  1. Open the "AMC Support Portal" below to log or track a device serial ticket.\n  2. Call Support Helpline directly: +91 11 6564 6000 / +91 11 4981 6000.\n  3. Or describe your exact symptom here (e.g., "FT2xx offline" or "sync delay") for immediate troubleshooting steps.${basketNote}`,
+        intentCategory: 'amc_sla',
+        relatedQuestions: getContextualFollowUps('amc_sla', activeQas),
+        recommendedActions: buildActionsForIntent('amc_sla'),
+      };
+    }
+
+    // 4. ERP / HRMS / API Integrations
+    if (
+      q.includes('sap') || q.includes('oracle') || q.includes('tally') || q.includes('zoho') ||
+      q.includes('greythr') || q.includes('darwinbox') || q.includes('workday') ||
+      q.includes('erp') || q.includes('api') || q.includes('webhook') || q.includes('integrat')
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Enterprise Integrations & REST API 3.0:\n• Pre-Built ERP & Payroll Bridges: SAP ECC / S4HANA, Oracle EBS / Fusion, Microsoft Dynamics, Tally, Zoho People, greytHR, and Darwinbox.\n• Transport Modes: Finance-Grade signed REST API 3.0 with FAPI trace IDs, outbound webhooks, encrypted SFTP/CSV schedules, or SQL/PostgreSQL staging sync.\n• Next Step: Request a technical architecture call via the CRM Form so our integration engineers can map your exact HR schema.${basketNote}`,
+        intentCategory: 'integration_api',
+        relatedQuestions: getContextualFollowUps('integration_api', activeQas),
+        recommendedActions: buildActionsForIntent('integration_api'),
+      };
+    }
+
+    // 4b. CCTV-Based Attendance Monitoring System
+    if (
+      q.includes('cctv') || q.includes('camera attendance') || q.includes('surveillance') ||
+      q.includes('tv based') || q.includes('tv attendance')
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR CCTV-Based Attendance Monitoring System:\n• Passive AI Vision Recognition: Connects to your existing RTSP / ONVIF IP CCTV cameras to capture continuous multi-face IN/OUT punches at gates, corridors, and plant floors.\n• Anti-Tailgating & Zone Occupancy: Flags tailgating events and surfaces real-time floor occupancy inside Trusight BI.\n• Unified Sync: Streams verified camera punches straight into Time Office (TOS), CLMS, and Payroll under DPDP privacy controls.${basketNote}`,
+        intentCategory: 'hardware_advisory',
+        relatedQuestions: getContextualFollowUps('hardware_advisory', activeQas),
+        recommendedActions: buildActionsForIntent('hardware_advisory'),
+      };
+    }
+
+    // 4c. Mobile-Based & Tablet-Based Face Attendance System
+    if (
+      q.includes('tablet') || q.includes('kiosk') ||
+      (q.includes('mobile') && (q.includes('face') || q.includes('attendance')))
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Mobile-Based & Tablet-Based Face Attendance System:\n• Mobile-Based Face Attendance (iOS & Android): Employee selfie AI anti-spoof liveness + cryptographic polygon GPS geo-fencing with mock-GPS rejection for field teams.\n• Tablet-Based Face Attendance (Kiosk Mode): Dedicated Android/Enterprise tablet 1:N rapid face terminal for lobbies, branches, school buses, and construction sites.\n• Zero Punch Loss: Encrypted offline storage with instant synchronization to Time Office & Payroll.${basketNote}`,
+        intentCategory: 'hardware_advisory',
+        relatedQuestions: getContextualFollowUps('hardware_advisory', activeQas),
+        recommendedActions: buildActionsForIntent('hardware_advisory'),
+      };
+    }
+
+    // 5. Hardware Model Selection & Comparison
+    if (
+      q.includes('compare') || q.includes('difference') || q.includes('which reader') ||
+      q.includes('which model') || q.includes('face vs') || q.includes('ft1xxx') ||
+      q.includes('ft2xx') || q.includes('ft3xx') || q.includes('8xxx') || q.includes('88xx') ||
+      q.includes('89xx') || q.includes('7xxx') || q.includes('78xx') || q.includes('79xx') ||
+      q.includes('ip65') || q.includes('turnstile') || q.includes('boom barrier') ||
+      q.includes('lakh') || q.includes('lac') || q.includes('capacity') || mode === 'recommend'
+    ) {
+      return {
+        reply: `${greetingPrefix}SAVIOR Hardware & Capacity Selection Guide:\n• FT-1xxx / FT2xx / FT3xx Face + Smart Card: Tiered capacities for 500 / 1,000 / 3,000 / 5,000 / 10,000 / 30,000 / 50,000 / up to 1,00,000 (1 Lakh) faces with 1,30,000 (1.3 Lakh) offline records.\n• 8xxx / 88xx / 89xx Fingerprint + Smart Card: Offered in 500 / 3,000 / 5,000 / 10,000 user capacity models with battery backup.\n• 7xxx / 78xx / 79xx Smart Card Series: High-speed 13.56 MHz Mifare/DESFire readers with 1,30,000 (1.3 Lakh) offline transaction capacity.\n• MB / MX Industrial IP65 Series: 500–10,000 users for harsh plants, mines & outdoor gates.\n• Vision & Mobile: Also available as CCTV-Based Attendance Monitoring & Mobile/Tablet-Based Face Attendance Systems.\n\nShare your headcount and site environment for an exact model & BOM recommendation.${basketNote}`,
+        intentCategory: 'hardware_advisory',
+        relatedQuestions: getContextualFollowUps('hardware_advisory', activeQas),
+        recommendedActions: buildActionsForIntent('hardware_advisory'),
+      };
+    }
+
+    // 6. Certifications & Compliance
+    if (
+      q.includes('bis') || q.includes('tec') || q.includes('stqc') || q.includes('uidai') ||
+      q.includes('iso') || q.includes('crisil') || q.includes('make in india') ||
+      q.includes('made in india') || q.includes('certif') || q.includes('statutory') || q.includes('clra')
+    ) {
+      return {
+        reply: `${greetingPrefix}STJ Electronics (SAVIOR) Compliance & Certifications:\n• Telecom & Biometric Standards: BIS, TEC, STQC/UIDAI options, and DPIIT Class-1 Made in India indigenous engineering.\n• Enterprise Governance: ISO 9001 Quality Management, ISO 27001 InfoSec, and CRISIL SE1A financial rating.\n• Statutory Reporting: Native Factories Act, CLRA contractor compliance, Form B/C/D registers, and PF/ESIC/PT/LWF payroll exports.${basketNote}`,
+        intentCategory: 'sales_commercial',
+        relatedQuestions: getContextualFollowUps('sales_commercial', activeQas),
+        recommendedActions: buildActionsForIntent('sales_commercial'),
+      };
+    }
+
+    // 7. Purchase Sub-Intent: GST, Invoice, Proforma & Commercial Terms
     if (
       q.includes('gst') || q.includes('invoice') || q.includes('proforma') || q.includes('tax') ||
       q.includes('payment') || q.includes('neft') || q.includes('rtgs') || q.includes('billing') ||
       q.includes('credit') || q.includes('tds')
     ) {
       return {
-        reply: `${greetingPrefix}STJ Electronics Pvt. Ltd. issues standard GST-compliant Tax Invoices & Proforma Quotations for all enterprise purchases:\n• Payment Modes: Corporate NEFT / RTGS / IMPS or approved PO commercial terms.\n• Tax & Compliance: Complete GST billing with HSN/SAC codes, PAN/MSME/ISO documentation available for buyer vendor onboarding.\n• Click "Send Recommendation to CRM Form" below or call +91 11 6564 6000 to request a formal Proforma Invoice.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}SAVIOR Commercial Billing, GST & Payment Terms:\n• Tax Documentation: Official GST-compliant Tax Invoices & itemized Proforma Quotations with full HSN/SAC codes.\n• Settlement Modes: Corporate NEFT / RTGS / IMPS or approved institutional Purchase Order payment terms.\n• Vendor Package: PAN, GSTIN, MSME, ISO 9001/27001, and cancelled cheque package provided on request for rapid buyer onboarding.\n• Call +91 11 6564 6000 or click "Request Formal GST Quote" below to receive a formal Proforma Invoice.${basketNote}`,
+        intentCategory: 'sales_commercial',
+        relatedQuestions: getContextualFollowUps('sales_commercial', activeQas),
+        recommendedActions: buildActionsForIntent('sales_commercial'),
       };
     }
 
-    // Purchase Sub-Intent 2: Purchase Order (PO), Vendor Onboarding, GeM, Tender, BOM/BOQ
+    // 8. Purchase Sub-Intent: PO, Vendor Empanelment, Tender, BOM/BOQ
     if (
       q.includes('purchase order') || /\bpo\b/.test(q) || q.includes('vendor') || q.includes('empanel') ||
       q.includes('gem') || q.includes('tender') || q.includes('rfp') || q.includes('rfq') ||
       q.includes('boq') || q.includes('bom') || q.includes('procurement') || q.includes('oem')
     ) {
       return {
-        reply: `${greetingPrefix}For Corporate Procurement, Vendor Registration, Tenders, or Purchase Orders (PO):\n• We supply Manufacturer Authorization (MAF), ISO 9000 / ISO 27000 certificates, CRISIL SE1A rating, and itemized BOM/BOQ sheets.\n• POs can be issued directly to STJ Electronics Pvt. Ltd. (X-51, Okhla Industrial Area Phase-2, New Delhi - 110020).\n• Click "Send Recommendation to CRM Form" below or call Enterprise Sales at +91 11 6564 6000 / +91 11 4981 6000.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}Corporate Procurement, POs & Enterprise Tender Desk:\n• Documentation Provided: Manufacturer Authorization Form (MAF), BIS/TEC/ISO certificates, CRISIL SE1A credentials, and itemized BOM/BOQ sheets.\n• PO Issuance: Address Purchase Orders to STJ Electronics Pvt. Ltd. (X-51, Okhla Industrial Area Phase-2, New Delhi - 110020).\n• Dedicated Bid & Procurement Support: +91 11 6564 6000 / +91 11 4981 6000.${basketNote}`,
+        intentCategory: 'sales_commercial',
+        relatedQuestions: getContextualFollowUps('sales_commercial', activeQas),
+        recommendedActions: buildActionsForIntent('sales_commercial'),
       };
     }
 
-    // Purchase Sub-Intent 3: Delivery, Shipping, Dispatch, Lead Time & Installation
+    // 9. Delivery, Dispatch & Commissioning
     if (
       q.includes('delivery') || q.includes('dispatch') || q.includes('shipping') || q.includes('ship') ||
-      q.includes('lead time') || q.includes('timeline') || q.includes('install') || q.includes('commission')
+      q.includes('lead time') || q.includes('timeline') || q.includes('install') || q.includes('commission') ||
+      (isShortFollowUp && q.includes('how long') && (lastBotText.includes('quote') || lastBotText.includes('hardware') || lastBotText.includes('sizing')))
     ) {
       return {
-        reply: `${greetingPrefix}Here are our standard Purchase Delivery & Installation timelines:\n• Dispatch: Standard SAVIOR readers ship pan-India from New Delhi HQ and regional hubs upon PO confirmation.\n• Commissioning: Direct STJ field engineers across 50+ regional hubs handle physical turnstile/reader setup, LAN/PoE connectivity, and Time Office / CLMS software deployment.\n• Share your city and device count here or submit the CRM form for exact dispatch scheduling.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}Standard Delivery & Pan-India Commissioning Schedule:\n• Dispatch SLA: Ready-stock SAVIOR biometric readers ship nationwide from New Delhi HQ and regional hubs upon PO confirmation.\n• On-Site / Remote Setup: STJ implementation engineers across 50+ hubs handle turnstile relay wiring, LAN/PoE setup, Time Office / CLMS provisioning, and HR admin training.\n• Share your city and device quantity in the CRM Form for an exact delivery date commitment.${basketNote}`,
+        intentCategory: 'sales_commercial',
+        relatedQuestions: getContextualFollowUps('sales_commercial', activeQas),
+        recommendedActions: buildActionsForIntent('sales_commercial'),
       };
     }
 
-    // Purchase Sub-Intent 4: Warranty, Replacement & AMC Renewal
+    // 10. Warranty & Replacement
     if (
       q.includes('warranty') || q.includes('guarantee') || q.includes('replace') || q.includes('renewal') ||
       q.includes('renew')
     ) {
       return {
-        reply: `${greetingPrefix}All new SAVIOR hardware purchases include OEM warranty coverage, with optional multi-year Comprehensive & Non-Comprehensive AMC plans:\n• Pan-India Coverage: Direct STJ engineering support across 50+ hubs (4-hour enterprise SLA).\n• Upgrades & Renewals: Submit serial numbers or site count via the "AMC Support Portal" or CRM Form for instant AMC renewal quotes.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}OEM Warranty & Multi-Year Protection Plans:\n• New Hardware Warranty: Direct STJ Electronics OEM warranty included with every reader, expandable into 3-year or 5-year Comprehensive AMC.\n• Service Continuity: Supported by 50+ engineering hubs nationwide with optional hot-standby unit coverage for high-security gates.${basketNote}`,
+        intentCategory: 'amc_sla',
+        relatedQuestions: getContextualFollowUps('amc_sla', activeQas),
+        recommendedActions: buildActionsForIntent('amc_sla'),
       };
     }
 
-    // Support / AMC Desk
-    if (
-      q.includes('support') || q.includes('amc') || q.includes('repair') || q.includes('ticket') ||
-      q.includes('not working') || q.includes('offline') || q.includes('fault') ||
-      q.includes('engineer') || q.includes('service') || q.includes('maintenance') || mode === 'amc'
-    ) {
-      return {
-        reply: `${greetingPrefix}Our Support & Pan-India AMC Desk covers 50+ regional engineering hubs with a 4-hour enterprise SLA:\n• Raise or track an AMC / engineer dispatch ticket via the "AMC Support Portal" in the top menu.\n• Support Helpline: +91 11 6564 6000 / +91 11 4981 6000 (Okhla Industrial Area Phase-2, New Delhi - 110020).\n• Please share your reader model (e.g., FT2xx, 88xx, 78xx) or issue details here if you want troubleshooting steps.${basketNote}`,
-        relatedQuestions: topSuggestions,
-      };
-    }
-
-    // Purchase Sub-Intent 5: Demo, Trial, POC
+    // 11. Live Demo & POC
     if (q.includes('demo') || q.includes('trial') || q.includes('poc') || q.includes('showcase')) {
       return {
-        reply: `${greetingPrefix}We offer guided live product demos & Proof-of-Concept (POC) walkthroughs covering FT2xx/FT3xx biometric terminals, Time Office, CLMS, Payroll, Mobile HRMS, and Trusight BI:\n• Click "Send Recommendation to CRM Form" below to book a tailored session for your IT & HR teams.\n• Or call +91 11 6564 6000 / +91 11 4981 6000 to schedule directly.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}Live Product Demo & Enterprise POC Walkthrough:\n• Session Coverage: Live hardware demonstration (FT2xx/FT3xx, turnstile interlocking), Time Office, CLMS, Payroll, Mobile HRMS geo-fencing, and Trusight BI.\n• Tailored to Your Stakeholders: Separate technical security deep-dive for IT/InfoSec and statutory workflow walkthrough for HR.\n• Click "Schedule Live Architecture Demo" below or call +91 11 6564 6000 / +91 11 4981 6000.${basketNote}`,
+        intentCategory: 'sales_demo',
+        relatedQuestions: getContextualFollowUps('hardware_advisory', activeQas),
+        recommendedActions: buildActionsForIntent('sales_demo'),
       };
     }
 
-    // Purchase Sub-Intent 6: General Purchase, Pricing, Bulk Order, Licensing & New Sales
+    // 12. General Sales, Pricing, Licensing & Contextual Pricing Follow-up
     if (
       q.includes('new sales') || q.includes('sales') || q.includes('price') || q.includes('cost') ||
       q.includes('rate') || q.includes('budget') || q.includes('quote') || q.includes('quotation') ||
       q.includes('buy') || q.includes('purchase') || q.includes('order') || q.includes('procure') ||
       q.includes('discount') || q.includes('bulk') || q.includes('license') || q.includes('licence') ||
-      q.includes('subscription') || q.includes('perpetual') || mode === 'demo'
+      q.includes('subscription') || q.includes('perpetual') || q.includes('cloud') || q.includes('on prem') ||
+      mode === 'demo' ||
+      (isShortFollowUp && (q.includes('how much') || q.includes('pricing')) && lastBotText.length > 0)
     ) {
       return {
-        reply: `${greetingPrefix}Our General Purchase & Enterprise Sales Desk can assist with quotes, bulk hardware pricing, software licensing (On-Premises Perpetual or Cloud SaaS), and PO processing:\n• Instant Sizing Tip: Type your headcount and sites (for example: "250 employees across 2 offices") for an immediate reader & software estimate.\n• Commercial Quote: Click "Send Recommendation to CRM Form" below to receive a formal GST quotation & BOM.\n• Direct Sales & Purchase Desk: +91 11 6564 6000 / +91 11 4981 6000 (Mon–Sat, 9:30 AM – 6:30 PM IST).${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}SAVIOR Commercial Models & Enterprise Sales Advisory:\n• Hardware + Software Bundles: Flexible procurement as On-Premises Perpetual Licenses (SQL Server/Oracle/PostgreSQL) or Annual Cloud SaaS subscriptions.\n• Instant Custom Estimate: Tell me your total headcount and number of offices/gates (for example: "300 workers across 2 factories") for immediate reader & module sizing.\n• Direct Commercial Desk: Click "Request Formal GST Quote" below or call +91 11 6564 6000 / +91 11 4981 6000 (Mon–Sat, 9:30 AM – 6:30 PM IST).${basketNote}`,
+        intentCategory: 'sales_commercial',
+        relatedQuestions: getContextualFollowUps('sales_commercial', activeQas),
+        recommendedActions: buildActionsForIntent('sales_commercial'),
       };
     }
 
     if (q.includes('career') || q.includes('job') || q.includes('vacancy') || q.includes('opening') || q.includes('hiring')) {
       return {
-        reply: `${greetingPrefix}STJ Electronics hires across Embedded Firmware & Security, Enterprise Sales Engineering, and Pan-India Field Implementation.\n• Visit the "Careers" page in the website navigation to view active openings and submit your resume online.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}STJ Electronics Careers & Open Roles:\n• We recruit across Embedded Firmware & Security, Enterprise Sales Engineering, and Pan-India Field Implementation.\n• Visit the "Careers" page in the top navigation to browse open positions and apply online.${basketNote}`,
+        intentCategory: 'general',
+        relatedQuestions: activeQas.slice(0, 4).map((item) => item.question),
+        recommendedActions: [{ id: 'act-careers', label: 'View Open Roles', kind: 'route', target: '/careers' }],
       };
     }
 
     if (q.includes('contact') || q.includes('phone') || q.includes('number') || q.includes('address') || q.includes('office') || q.includes('location')) {
       return {
-        reply: `${greetingPrefix}You can reach STJ Electronics Pvt. Ltd. (SAVIOR) directly:\n• Head Office: X-51, Okhla Industrial Area Phase-2, New Delhi - 110020, India\n• Telephone: +91 11 6564 6000 / +91 11 4981 6000\n• Use the "Contact Us" or "Support & Sales Desk" pages for regional hubs across India.${basketNote}`,
-        relatedQuestions: topSuggestions,
+        reply: `${greetingPrefix}STJ Electronics Pvt. Ltd. (SAVIOR) Contact Directory:\n• Corporate HQ: X-51, Okhla Industrial Area Phase-2, New Delhi - 110020, India\n• Direct Enterprise Desk: +91 11 6564 6000 / +91 11 4981 6000\n• Service Coverage: Direct engineering hubs across 50+ cities pan-India.${basketNote}`,
+        intentCategory: 'general',
+        relatedQuestions: activeQas.slice(0, 4).map((item) => item.question),
+        recommendedActions: [
+          { id: 'act-contact', label: 'Open Contact Directory', kind: 'route', target: '/contact' },
+          { id: 'act-desk-c', label: 'Support & Sales Hubs', kind: 'route', target: '/support-sales-desk' },
+        ],
       };
     }
 
-    if (q.includes('general')) {
-      const suggestionBlock = topSuggestions.length
-        ? `\n\nPopular Topics You Can Ask:\n${topSuggestions.map((s) => `• ${s}`).join('\n')}`
-        : '';
-      return {
-        reply: `${greetingPrefix}I'd be happy to help with your general query or purchase question about SAVIOR & STJ Electronics! Ask me about biometric readers, pricing & PO process, GST invoices, warranty & delivery, Time Office, CLMS, Payroll, Mobile HRMS GPS attendance, or Zero-Trust security.${suggestionBlock}${basketNote}`,
-        relatedQuestions: topSuggestions,
-      };
-    }
-
-    const suggestionBlock = topSuggestions.length
-      ? `\n\nConfigured Knowledge Base Topics:\n${topSuggestions.map((s) => `• ${s}`).join('\n')}`
+    const suggestionBlock = activeQas.length
+      ? `\n\nQuick Topics You Can Ask:\n${activeQas.slice(0, 4).map((s) => `• ${s.question}`).join('\n')}`
       : '';
 
     return {
-      reply: `${greetingPrefix}Thanks for reaching out! Are you enquiring about New Sales / Purchase, Support / AMC, or another topic regarding "${prompt.trim()}"?${suggestionBlock}\n\nYou can also click "Send Recommendation to CRM Form" below or call +91 11 6564 6000 for immediate assistance.${basketNote}`,
-      relatedQuestions: topSuggestions,
+      reply: `${greetingPrefix}Thank you for contacting STJ Electronics (SAVIOR). So I can route you accurately, are you looking for:\n• Commercial Proposal & Sizing (share employee count & sites)\n• Product / ERP Integration Details (Face, Fingerprint, Time Office, CLMS, SAP/API)\n• Technical Support / AMC Assistance (reader troubleshooting or 4-hr SLA ticket)${suggestionBlock}\n\nYou can also send your question directly to our Sales & Engineering desk below or call +91 11 6564 6000.${basketNote}`,
+      intentCategory: 'general',
+      relatedQuestions: activeQas.slice(0, 4).map((item) => item.question),
+      recommendedActions: buildActionsForIntent('general'),
     };
   }
 
@@ -1616,6 +2083,7 @@ function buildApiRouter(): Router {
       mode?: unknown;
       basket?: unknown;
       clientHour?: unknown;
+      history?: unknown;
     };
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim().slice(0, 1000) : '';
     const mode = typeof body.mode === 'string' ? body.mode.trim() : 'all-in-one';
@@ -1626,6 +2094,14 @@ function buildApiRouter(): Router {
       typeof body.clientHour === 'number' && Number.isFinite(body.clientHour)
         ? Math.floor(body.clientHour)
         : null;
+    const history = Array.isArray(body.history)
+      ? body.history
+          .filter(
+            (h): h is { sender: string; text: string } =>
+              Boolean(h && typeof h === 'object' && typeof (h as { sender?: unknown }).sender === 'string' && typeof (h as { text?: unknown }).text === 'string')
+          )
+          .slice(-8)
+      : [];
 
     if (!prompt) {
       fapiError(res, 400, 'VALIDATION_ERROR', 'Prompt text is required.');
@@ -1633,80 +2109,94 @@ function buildApiRouter(): Router {
     }
 
     const normalizedFull = normalizeCopilotText(prompt);
-    const { hasGreeting, remainder } = extractGreetingAndRemainder(prompt);
+    const { hasGreeting, visitorName, remainder } = extractGreetingAndRemainder(prompt);
     const activeQas = listCopilotQas(true);
     const greeting = getTimeOfDayGreeting(clientHour, normalizedFull);
+    const personalizedGreeting = formatPersonalGreeting(greeting, visitorName);
+    const basketNote =
+      basket.length > 0 ? `\n\nSelected Quote Basket (${basket.length}): ${basket.join(', ')}` : '';
 
-    // If pure greeting ("Good morning", "Hello", "Hi", "How can you help"), reply warmly right away
+    // 1. Pure greeting or self-intro ("hi iam ashu", "Good morning", "Hello", "How can you help")
     if (hasGreeting && isPureGreetingOrSmallTalk(normalizeCopilotText(remainder))) {
-      const basketNote =
-        basket.length > 0 ? `\n\nYour Quote Basket (${basket.length}): ${basket.join(', ')}` : '';
       fapiJson(res, 200, {
         ok: true,
-        reply: buildGreetingWelcomeMessage(greeting, basketNote),
+        reply: buildGreetingWelcomeMessage(greeting, basketNote, visitorName),
         source: 'greeting',
+        intentCategory: 'greeting',
         relatedQuestions: activeQas.slice(0, 4).map((q) => q.question),
+        recommendedActions: buildActionsForIntent('greeting'),
       });
       return;
     }
 
-    // 1. Always search Admin-defined Q&As in SQLite first (zero external AI key required)
+    // 2. Priority Sizing Calculator for concrete Sales headcount/site enquiries (skipped for support/AMC diagnostics)
     const searchQuery = remainder || prompt;
     const ranked = rankCopilotQas(searchQuery, mode, activeQas);
     const best = ranked[0];
 
-    // If the visitor provides concrete headcount/site numbers (e.g. "350 workers across 3 factories"),
-    // provide instant hardware & software sizing unless an Admin Q&A is a near-exact question match.
-    const basketNote =
-      basket.length > 0 ? `\n\nYour Quote Basket (${basket.length}): ${basket.join(', ')}` : '';
     const sizingMatch =
       !best || best.score < 110
-        ? tryBuildHeadcountSizingReply(searchQuery, hasGreeting ? `${greeting}\n\n` : '', basketNote)
+        ? tryBuildHeadcountSizingReply(
+            searchQuery,
+            mode,
+            hasGreeting ? `${personalizedGreeting}\n\n` : '',
+            basketNote
+          )
         : null;
     if (sizingMatch) {
       fapiJson(res, 200, {
         ok: true,
         reply: sizingMatch,
         source: 'auto_sizing',
-        relatedQuestions: activeQas.slice(0, 4).map((q) => q.question),
+        intentCategory: 'sales_sizing',
+        relatedQuestions: getContextualFollowUps('sales_sizing', activeQas),
+        recommendedActions: buildActionsForIntent('sales_sizing'),
       });
       return;
     }
 
-    if (best && best.score >= 14) {
+    // 3. Admin Knowledge Base Q&A Match
+    if (best && best.score >= 18) {
+      const intentCategory = inferIntentFromQa(best.qa);
       const related = ranked
-        .slice(1, 3)
-        .filter((r) => r.score >= 10)
+        .slice(1, 4)
+        .filter((r) => r.score >= 12)
         .map((r) => r.qa.question);
-      const greetingLead = hasGreeting ? `${greeting}\n\n` : '';
+      const contextualRelated = related.length > 0 ? related : getContextualFollowUps(intentCategory, activeQas);
+      const greetingLead = hasGreeting ? `${personalizedGreeting}\n\n` : '';
       const basketFooter =
         basket.length > 0 ? `\n\nQuote Basket Context: ${basket.join(', ')}` : '';
-      const relatedFooter =
-        related.length > 0 ? `\n\nRelated Questions:\n${related.map((qText) => `• ${qText}`).join('\n')}` : '';
 
       fapiJson(res, 200, {
         ok: true,
-        reply: `${greetingLead}${best.qa.answer}${basketFooter}${relatedFooter}`,
+        reply: `${greetingLead}${best.qa.answer}${basketFooter}`,
         source: 'admin_kb',
+        intentCategory,
         matchedQaId: best.qa.id,
         matchedQuestion: best.qa.question,
-        relatedQuestions: related,
+        relatedQuestions: contextualRelated.slice(0, 3),
+        recommendedActions: buildActionsForIntent(intentCategory),
       });
       return;
     }
 
-    // 2. If GEMINI_API_KEY happens to be configured, optionally answer with Gemini grounded on Admin Q&As
+    // 4. Optional Gemini synthesis when GEMINI_API_KEY is configured
     const apiKey = process.env.GEMINI_API_KEY;
     if (apiKey && apiKey !== 'MY_GEMINI_API_KEY') {
       const kbContext = activeQas
         .slice(0, 25)
         .map((qa, idx) => `Q${idx + 1}: ${qa.question}\nA${idx + 1}: ${qa.answer}`)
         .join('\n\n');
+      const recentTurns = history
+        .slice(-4)
+        .map((h) => `${h.sender === 'user' ? 'Customer' : 'Advisor'}: ${h.text.slice(0, 250)}`)
+        .join('\n');
       const contextualPrompt = [
         `Active Copilot Mode: ${mode}`,
         basket.length > 0 ? `User Quote Basket Items: ${basket.join(', ')}` : '',
+        recentTurns ? `Recent Conversation:\n${recentTurns}` : '',
         kbContext ? `Admin Knowledge Base Reference:\n${kbContext}` : '',
-        `User Query: ${prompt}`,
+        `User Query: ${prompt}\nRespond concisely like a senior STJ Electronics / SAVIOR Sales & Support Advisor with bullet points and a clear next step.`,
       ]
         .filter(Boolean)
         .join('\n\n');
@@ -1731,28 +2221,44 @@ function buildApiRouter(): Router {
 
         const reply = response.text?.trim();
         if (reply) {
-          fapiJson(res, 200, { ok: true, reply, source: 'gemini' });
+          const inferredIntent = isSupportOrDiagnosticIntent(normalizeCopilotText(searchQuery), mode)
+            ? 'support_troubleshoot'
+            : mode === 'recommend'
+              ? 'hardware_advisory'
+              : 'sales_commercial';
+          fapiJson(res, 200, {
+            ok: true,
+            reply,
+            source: 'gemini',
+            intentCategory: inferredIntent,
+            relatedQuestions: getContextualFollowUps(inferredIntent, activeQas),
+            recommendedActions: buildActionsForIntent(inferredIntent),
+          });
           return;
         }
       } catch {
-        // Fall through cleanly to offline key-free response so Copilot never fails
+        // Fall through cleanly to offline key-free enterprise engine
       }
     }
 
-    // 3. Key-Free Built-In Fallback (works 100% without any AI license key or token)
+    // 5. Key-Free Enterprise Sales & Support Fallback Engine
     const fallback = buildOfflineCopilotFallback(
       searchQuery,
       mode,
       basket,
       activeQas,
       clientHour,
-      hasGreeting
+      hasGreeting,
+      history,
+      visitorName
     );
     fapiJson(res, 200, {
       ok: true,
       reply: fallback.reply,
       source: 'local_fallback',
+      intentCategory: fallback.intentCategory,
       relatedQuestions: fallback.relatedQuestions,
+      recommendedActions: fallback.recommendedActions,
     });
   });
 
@@ -3145,6 +3651,1024 @@ function buildApiRouter(): Router {
       return;
     }
     fapiEnvelopeJson(res, 200, { ok: true, assessment });
+  });
+
+  /* ======================================================================
+   * Website2 Modules API Routes (Roles, Custom Fields, KPI, Salary,
+   * Recruitment Extensions, LMS, Training, Vendor & Customer Portals)
+   * ==================================================================== */
+
+  // --- Roles ---
+  router.get('/settings/roles', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      fapiEnvelopeError(res, 401, 'AUTH_REQUIRED', 'Valid JWT Bearer authentication required.');
+      return;
+    }
+    if (!isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required.');
+      return;
+    }
+    const roles = listRoles();
+    const payload = { ok: true, roles, count: roles.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/settings/roles', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      fapiEnvelopeError(res, 401, 'AUTH_REQUIRED', 'Valid JWT Bearer authentication required.');
+      return;
+    }
+    if (!isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const code = typeof body.code === 'string' ? body.code.trim().toLowerCase() : '';
+    const label = typeof body.label === 'string' ? body.label.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    if (!code || !label) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Role code and label are required.');
+      return;
+    }
+    if (findRoleByCodeOrId(code)) {
+      fapiEnvelopeError(res, 409, 'DUPLICATE_ROLE', 'Role code already exists.');
+      return;
+    }
+    const role = createRoleRecord({ code, label, description, actorId: session.id });
+    const payload = { ok: true, role };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.patch('/settings/roles/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      fapiEnvelopeError(res, 401, 'AUTH_REQUIRED', 'Valid JWT Bearer authentication required.');
+      return;
+    }
+    if (!isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const role = updateRoleRecord(req.params.id, {
+      label: typeof body.label === 'string' ? body.label : undefined,
+      description: typeof body.description === 'string' ? body.description : undefined,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+      actorId: session.id,
+    });
+    if (!role) {
+      fapiEnvelopeError(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+      return;
+    }
+    const payload = { ok: true, role };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.delete('/settings/roles/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session) {
+      fapiEnvelopeError(res, 401, 'AUTH_REQUIRED', 'Valid JWT Bearer authentication required.');
+      return;
+    }
+    if (!isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, 403, 'FORBIDDEN_ADMIN', 'Admin access required.');
+      return;
+    }
+    const existing = findRoleByCodeOrId(req.params.id);
+    if (!existing) {
+      fapiEnvelopeError(res, 404, 'ROLE_NOT_FOUND', 'Role not found.');
+      return;
+    }
+    if (existing.isSystem) {
+      fapiEnvelopeError(res, 409, 'SYSTEM_ROLE', 'Built-in system roles cannot be deleted.');
+      return;
+    }
+    softDeleteRoleRecord(req.params.id);
+    const payload = { ok: true, id: req.params.id, softDeleted: true };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  // --- Custom Fields Master ---
+  router.get('/settings/custom-fields', (req: Request, res: Response) => {
+    const target = typeof req.query.target === 'string' ? req.query.target.trim() : undefined;
+    const includeInactive = req.query.includeInactive !== 'false';
+    const fields = listCustomFields(target || undefined, includeInactive);
+    const payload = { ok: true, fields, count: fields.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/settings/custom-fields', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Admin access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const label = typeof body.label === 'string' ? body.label.trim() : '';
+    const key = typeof body.key === 'string' ? body.key.trim() : '';
+    const type = typeof body.type === 'string' ? body.type.trim() : 'text';
+    const target = typeof body.target === 'string' ? body.target.trim() : '';
+    if (!label || !key || !target) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Label, key, and target form are required.');
+      return;
+    }
+    const field = createCustomFieldDef({
+      label,
+      key,
+      type,
+      required: Boolean(body.required),
+      options: Array.isArray(body.options) ? body.options.map(String) : [],
+      placeholder: typeof body.placeholder === 'string' ? body.placeholder : '',
+      sortOrder: typeof body.sortOrder === 'number' ? body.sortOrder : Number(body.sortOrder) || 10,
+      isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+      target,
+    });
+    const payload = { ok: true, field };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.patch('/settings/custom-fields/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Admin access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const field = updateCustomFieldDef(req.params.id, {
+      label: typeof body.label === 'string' ? body.label : undefined,
+      key: typeof body.key === 'string' ? body.key : undefined,
+      type: typeof body.type === 'string' ? body.type : undefined,
+      required: typeof body.required === 'boolean' ? body.required : undefined,
+      options: Array.isArray(body.options) ? body.options.map(String) : undefined,
+      placeholder: typeof body.placeholder === 'string' ? body.placeholder : undefined,
+      sortOrder: body.sortOrder !== undefined ? Number(body.sortOrder) : undefined,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+      target: typeof body.target === 'string' ? body.target : undefined,
+    });
+    if (!field) {
+      fapiEnvelopeError(res, 404, 'FIELD_NOT_FOUND', 'Custom field not found.');
+      return;
+    }
+    const payload = { ok: true, field };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.delete('/settings/custom-fields/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Admin access required.');
+      return;
+    }
+    if (!softDeleteCustomFieldDef(req.params.id)) {
+      fapiEnvelopeError(res, 404, 'FIELD_NOT_FOUND', 'Custom field not found.');
+      return;
+    }
+    const payload = { ok: true, id: req.params.id, softDeleted: true };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.get('/settings/custom-fields/values', (req: Request, res: Response) => {
+    const target = typeof req.query.target === 'string' ? req.query.target : '';
+    const recordId = typeof req.query.recordId === 'string' ? req.query.recordId : undefined;
+    const values = listCustomFieldValues(target, recordId);
+    fapiEnvelopeJson(res, 200, { ok: true, values }, { ok: true, values });
+  });
+
+  router.post('/settings/custom-fields/values', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const target = typeof body.target === 'string' ? body.target : 'default';
+    const recordId = typeof body.recordId === 'string' ? body.recordId : crypto.randomUUID();
+    const values = (body.values && typeof body.values === 'object') ? (body.values as Record<string, unknown>) : {};
+    upsertCustomFieldValues(target, recordId, values, session?.id ?? 'public');
+    fapiEnvelopeJson(res, 200, { ok: true }, { ok: true });
+  });
+
+  // --- KPI Management ---
+  router.get('/kpi/metrics', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const metrics = listKpiMetrics(req.query.includeInactive === 'true');
+    const payload = { ok: true, metrics, count: metrics.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/kpi/metrics', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!code || !name) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Metric code and name are required.');
+      return;
+    }
+    const metric = createKpiMetric({
+      code,
+      name,
+      description: typeof body.description === 'string' ? body.description : '',
+      formula: typeof body.formula === 'string' ? body.formula : '',
+      targetType: typeof body.targetType === 'string' ? body.targetType : 'higher_is_better',
+      unit: typeof body.unit === 'string' ? body.unit : '%',
+      isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+      actorId: session.id,
+    });
+    const payload = { ok: true, metric };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.patch('/kpi/metrics/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const metric = updateKpiMetric(req.params.id, (req.body ?? {}) as Record<string, unknown>, session.id);
+    if (!metric) {
+      fapiEnvelopeError(res, 404, 'METRIC_NOT_FOUND', 'KPI metric not found.');
+      return;
+    }
+    const payload = { ok: true, metric };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.delete('/kpi/metrics/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    if (!softDeleteKpiMetric(req.params.id)) {
+      fapiEnvelopeError(res, 404, 'METRIC_NOT_FOUND', 'KPI metric not found.');
+      return;
+    }
+    const payload = { ok: true, id: req.params.id, softDeleted: true };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.get('/kpi/targets', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const metricId = typeof req.query.metricId === 'string' ? req.query.metricId : undefined;
+    const targets = listKpiTargets(metricId || undefined);
+    const payload = { ok: true, targets, count: targets.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/kpi/targets', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const target = createKpiTarget({
+      metricId: String(body.metricId ?? ''),
+      period: String(body.period ?? ''),
+      targetValue: Number(body.targetValue ?? 0),
+      actualValue: Number(body.actualValue ?? 0),
+      actorId: session.id,
+    });
+    const payload = { ok: true, target };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.patch('/kpi/targets/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const target = updateKpiTarget(req.params.id, {
+      period: typeof body.period === 'string' ? body.period : undefined,
+      targetValue: body.targetValue !== undefined ? Number(body.targetValue) : undefined,
+      actualValue: body.actualValue !== undefined ? Number(body.actualValue) : undefined,
+    });
+    if (!target) {
+      fapiEnvelopeError(res, 404, 'TARGET_NOT_FOUND', 'KPI target not found.');
+      return;
+    }
+    const payload = { ok: true, target };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.get('/kpi/results', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const results = listKpiResults(
+      typeof req.query.metricId === 'string' ? req.query.metricId : undefined,
+      typeof req.query.period === 'string' ? req.query.period : undefined
+    );
+    const payload = { ok: true, results, count: results.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/kpi/results', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const result = createKpiResult({
+      metricId: String(body.metricId ?? ''),
+      period: String(body.period ?? ''),
+      achievedValue: Number(body.achievedValue ?? 0),
+      targetValue: Number(body.targetValue ?? 100),
+      status: typeof body.status === 'string' ? body.status : undefined,
+      actorId: session.id,
+    });
+    const payload = { ok: true, result };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  // --- Salary Management ---
+  router.get('/salary/structures', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const structures = listSalaryStructures(req.query.includeInactive === 'true');
+    const payload = { ok: true, structures, count: structures.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/salary/structures', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    if (!code || !name) {
+      fapiEnvelopeError(res, 400, 'VALIDATION_ERROR', 'Structure code and name are required.');
+      return;
+    }
+    const structure = createSalaryStructure({
+      code,
+      name,
+      description: typeof body.description === 'string' ? body.description : '',
+      basicSalary: Number(body.basicSalary ?? 0),
+      currency: typeof body.currency === 'string' ? body.currency : 'INR',
+      isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+      actorId: session.id,
+    });
+    const payload = { ok: true, structure };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.patch('/salary/structures/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const structure = updateSalaryStructure(req.params.id, (req.body ?? {}) as Record<string, unknown>, session.id);
+    if (!structure) {
+      fapiEnvelopeError(res, 404, 'STRUCTURE_NOT_FOUND', 'Salary structure not found.');
+      return;
+    }
+    const payload = { ok: true, structure };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.delete('/salary/structures/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    if (!softDeleteSalaryStructure(req.params.id)) {
+      fapiEnvelopeError(res, 404, 'STRUCTURE_NOT_FOUND', 'Salary structure not found.');
+      return;
+    }
+    const payload = { ok: true, id: req.params.id, softDeleted: true };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.get('/salary/components', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const structureId = typeof req.query.structureId === 'string' ? req.query.structureId : '';
+    const components = listSalaryComponents(structureId);
+    const payload = { ok: true, components, count: components.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/salary/components', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const component = createSalaryComponent({
+      structureId: String(body.structureId ?? ''),
+      componentType: String(body.componentType ?? 'earning'),
+      componentName: String(body.componentName ?? ''),
+      amountType: String(body.amountType ?? 'fixed'),
+      value: Number(body.value ?? 0),
+      isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+      actorId: session.id,
+    });
+    const payload = { ok: true, component };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  router.delete('/salary/components/:id', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    deleteSalaryComponent(req.params.id);
+    const payload = { ok: true, id: req.params.id };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.get('/salary/payroll', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const payrollRuns = listPayrollRuns();
+    const payload = { ok: true, payrollRuns, count: payrollRuns.length };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/salary/payroll', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiEnvelopeError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops authentication required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const payrollRun = createPayrollRun({
+      period: String(body.period ?? ''),
+      status: typeof body.status === 'string' ? body.status : 'completed',
+      totalGross: Number(body.totalGross ?? 0),
+      totalDeductions: Number(body.totalDeductions ?? 0),
+      totalNet: body.totalNet !== undefined ? Number(body.totalNet) : undefined,
+      employeeCount: Number(body.employeeCount ?? 0),
+      actorId: session.id,
+    });
+    const payload = { ok: true, payrollRun };
+    fapiEnvelopeJson(res, 201, payload, payload);
+  });
+
+  // --- Recruitment Extensions ---
+  router.patch('/recruitment/applications/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_HR_ADMIN' : 'AUTH_REQUIRED', 'HR Admin authorization required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const status = typeof body.status === 'string' ? body.status.trim() : '';
+    if (!status) {
+      fapiError(res, 400, 'VALIDATION_ERROR', 'Status is required.');
+      return;
+    }
+    const updated = updateCandidateApplicationStatus(
+      req.params.id,
+      status,
+      typeof body.hrNotes === 'string' ? body.hrNotes : undefined
+    );
+    if (!updated) {
+      fapiError(res, 404, 'APPLICATION_NOT_FOUND', 'Candidate application not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, application: updated });
+  });
+
+  router.get('/recruitment/interviews', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_HR_ADMIN' : 'AUTH_REQUIRED', 'HR Admin authorization required.');
+      return;
+    }
+    const interviews = listRecruitmentInterviews();
+    fapiJson(res, 200, { ok: true, interviews, count: interviews.length });
+  });
+
+  router.post('/recruitment/interviews/call', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_HR_ADMIN' : 'AUTH_REQUIRED', 'HR Admin authorization required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const applicationId = String(body.applicationId ?? '').trim();
+    const appRecord = findCandidateApplicationById(applicationId);
+    if (!appRecord) {
+      fapiError(res, 404, 'APPLICATION_NOT_FOUND', 'Candidate application not found.');
+      return;
+    }
+    const interview = createRecruitmentInterview({
+      applicationId,
+      candidateName: appRecord.fullName,
+      roleTitle: appRecord.roleTitle,
+      round: String(body.round ?? 'Technical Interview'),
+      interviewDate: String(body.interviewDate ?? ''),
+      interviewTime: String(body.interviewTime ?? ''),
+      interviewMode: String(body.interviewMode ?? 'In-Person (Okhla HQ)'),
+      venue: String(body.venue ?? ''),
+      notes: String(body.notes ?? ''),
+      createdBy: session.fullName,
+    });
+    fapiJson(res, 201, { ok: true, interview });
+  });
+
+  router.get('/recruitment/offers', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_HR_ADMIN' : 'AUTH_REQUIRED', 'HR Admin authorization required.');
+      return;
+    }
+    const offers = listRecruitmentOffers();
+    fapiJson(res, 200, { ok: true, offers, count: offers.length });
+  });
+
+  router.post('/recruitment/offers', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_HR_ADMIN' : 'AUTH_REQUIRED', 'HR Admin authorization required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const applicationId = String(body.applicationId ?? '').trim();
+    const appRecord = findCandidateApplicationById(applicationId);
+    if (!appRecord) {
+      fapiError(res, 404, 'APPLICATION_NOT_FOUND', 'Candidate application not found.');
+      return;
+    }
+    const offer = createRecruitmentOffer({
+      applicationId,
+      candidateName: String(body.candidateName ?? appRecord.fullName),
+      candidateEmail: String(body.candidateEmail ?? appRecord.email),
+      roleTitle: appRecord.roleTitle,
+      positionTitle: String(body.positionTitle ?? appRecord.roleTitle),
+      department: String(body.department ?? 'STJ Electronics'),
+      location: String(body.location ?? 'New Delhi'),
+      joiningDate: String(body.joiningDate ?? ''),
+      offerValidUntil: String(body.offerValidUntil ?? ''),
+      ctcAnnual: String(body.ctcAnnual ?? ''),
+      monthlyCtc: String(body.monthlyCtc ?? ''),
+      terms: Array.isArray(body.terms) ? body.terms.map(String) : [],
+      hrName: String(body.hrName ?? session.fullName),
+      hrEmail: String(body.hrEmail ?? session.email),
+    });
+    fapiJson(res, 201, { ok: true, offer });
+  });
+
+  router.get('/recruitment/my-offer', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const offer = findOfferForCandidate(session.email, session.id);
+    fapiJson(res, 200, { ok: true, offer });
+  });
+
+  router.post('/recruitment/offer/confirm', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const offer = confirmRecruitmentOffer({
+      offerId: typeof body.offerId === 'string' ? body.offerId : null,
+      email: typeof body.email === 'string' && body.email.trim() ? body.email : session.email,
+      fullName: typeof body.fullName === 'string' && body.fullName.trim() ? body.fullName : session.fullName,
+      phone: String(body.phone ?? ''),
+      idType: String(body.idType ?? ''),
+      idNumber: String(body.idNumber ?? ''),
+      joiningDate: String(body.joiningDate ?? ''),
+      noticePeriod: typeof body.noticePeriod === 'string' ? body.noticePeriod : '',
+      signatureName: typeof body.signatureName === 'string' ? body.signatureName : '',
+      acceptedTerms: Boolean(body.acceptedTerms),
+      startDateConfirmed: Boolean(body.startDateConfirmed),
+      notes: typeof body.notes === 'string' ? body.notes : '',
+    });
+    fapiJson(res, 200, { ok: true, offer });
+  });
+
+  router.post('/recruitment/candidate-documents', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const applicationId = String(body.applicationId ?? '').trim();
+    if (!applicationId) {
+      fapiError(res, 400, 'VALIDATION_ERROR', 'Application ID is required.');
+      return;
+    }
+    const dossier = upsertCandidateDossier({
+      applicationId,
+      userId: session.id,
+      education: Array.isArray(body.education) ? body.education : [],
+      pan: body.pan ?? null,
+      dl: body.dl ?? null,
+      photo: body.photo ?? null,
+      cheque: body.cancelledCheque ?? null,
+      bank: body.bank ?? {},
+    });
+    fapiJson(res, 200, { ok: true, dossier });
+  });
+
+  router.post('/recruitment/interview-pass', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const interviewPass = createInterviewPassRecord({
+      applicationId: String(body.applicationId ?? ''),
+      userId: session.id,
+      fullName: String(body.fullName ?? session.fullName),
+      email: String(body.email ?? session.email),
+      phone: String(body.phone ?? ''),
+      payload: body,
+    });
+    fapiJson(res, 201, { ok: true, interviewPass });
+  });
+
+  router.post('/recruitment/resignation', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const resignation = createRecruitmentResignationRecord({
+      userId: session.id,
+      fullName: String(body.fullName ?? session.fullName),
+      email: String(body.email ?? session.email),
+      phone: String(body.phone ?? ''),
+      employeeId: String(body.employeeId ?? ''),
+      reason: String(body.reason ?? ''),
+      reasonDetails: String(body.reasonDetails ?? ''),
+      lastWorkingDay: String(body.lastWorkingDay ?? ''),
+      handoverContact: String(body.handoverContact ?? ''),
+      declaration: Boolean(body.declaration),
+    });
+    fapiJson(res, 201, { ok: true, resignation });
+  });
+
+  // --- LMS Questions & Online Test ---
+  router.get('/lms/questions', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const questions = listLmsQuestions(false);
+    fapiJson(res, 200, { ok: true, questions, count: questions.length });
+  });
+
+  router.post('/lms/questions', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const profile = String(body.profile ?? '').trim();
+    const questionText = String(body.question ?? '').trim();
+    const options = Array.isArray(body.options) ? body.options.map(String) : [];
+    if (!profile || !questionText || options.length < 2) {
+      fapiError(res, 400, 'VALIDATION_ERROR', 'Profile, question text, and at least 2 options are required.');
+      return;
+    }
+    const question = createLmsQuestion({
+      profile,
+      question: questionText,
+      options,
+      correctIndex: Number(body.correctIndex ?? 0),
+      marks: Number(body.marks ?? 1),
+      difficulty: String(body.difficulty ?? 'Medium'),
+      isActive: body.isActive === undefined ? true : Boolean(body.isActive),
+    });
+    fapiJson(res, 201, { ok: true, question });
+  });
+
+  router.patch('/lms/questions/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const question = updateLmsQuestion(req.params.id, {
+      profile: typeof body.profile === 'string' ? body.profile : undefined,
+      question: typeof body.question === 'string' ? body.question : undefined,
+      options: Array.isArray(body.options) ? body.options.map(String) : undefined,
+      correctIndex: body.correctIndex !== undefined ? Number(body.correctIndex) : undefined,
+      marks: body.marks !== undefined ? Number(body.marks) : undefined,
+      difficulty: typeof body.difficulty === 'string' ? body.difficulty : undefined,
+      isActive: typeof body.isActive === 'boolean' ? body.isActive : undefined,
+    });
+    if (!question) {
+      fapiError(res, 404, 'QUESTION_NOT_FOUND', 'Question not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, question });
+  });
+
+  router.delete('/lms/questions/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    if (!deleteLmsQuestion(req.params.id)) {
+      fapiError(res, 404, 'QUESTION_NOT_FOUND', 'Question not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, id: req.params.id });
+  });
+
+  router.get('/lms/my-test', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const apps = listCandidateApplicationsByUserId(session.id);
+    const targetProfile = apps[0]?.roleTitle || 'General Aptitude';
+    const allActive = listLmsQuestions(true);
+    const matching = allActive.filter((q) => targetProfile.toLowerCase().includes(q.profile.toLowerCase()) || q.profile.toLowerCase().includes(targetProfile.toLowerCase()));
+    const pool = matching.length > 0 ? matching : allActive;
+    const totalMarks = pool.reduce((sum, q) => sum + q.marks, 0);
+    fapiJson(res, 200, {
+      ok: true,
+      test: {
+        id: `lms-test-${targetProfile.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        title: `STJ Assessment — ${targetProfile}`,
+        profile: targetProfile,
+        durationMinutes: Math.max(15, pool.length * 3),
+        totalQuestions: pool.length,
+        totalMarks,
+      },
+      questions: pool.map((q) => ({ id: q.id, question: q.question, options: q.options })),
+    });
+  });
+
+  router.post('/lms/test/submit', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const answers = Array.isArray(body.answers)
+      ? body.answers.map((a: any) => ({ questionId: String(a.questionId ?? ''), selectedIndex: a.selectedIndex === null || a.selectedIndex === undefined ? null : Number(a.selectedIndex) }))
+      : [];
+    const graded = gradeAndSaveLmsTest({
+      testId: String(body.testId ?? 'lms-test'),
+      userId: session.id,
+      profile: session.department || 'Candidate',
+      startedAt: typeof body.startedAt === 'string' ? body.startedAt : null,
+      answers,
+    });
+    fapiJson(res, 200, { ok: true, ...graded });
+  });
+
+  // --- HRMS Training Catalog ---
+  router.get('/training/catalog', (req: Request, res: Response) => {
+    const session = getAuthenticatedSession(req);
+    const includeUnpublished = Boolean(session && isAdminOrTenantAdmin(session.role));
+    const trainings = listTrainings(includeUnpublished);
+    fapiJson(res, 200, { ok: true, trainings, count: trainings.length });
+  });
+
+  router.post('/training', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const training = createTraining((req.body ?? {}) as Record<string, unknown>);
+    fapiJson(res, 201, { ok: true, training });
+  });
+
+  router.patch('/training/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const training = updateTraining(req.params.id, (req.body ?? {}) as Record<string, unknown>);
+    if (!training) {
+      fapiError(res, 404, 'TRAINING_NOT_FOUND', 'Training not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, training });
+  });
+
+  router.delete('/training/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    if (!softDeleteTraining(req.params.id)) {
+      fapiError(res, 404, 'TRAINING_NOT_FOUND', 'Training not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, id: req.params.id });
+  });
+
+  router.post('/training/:id/enroll', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in to enroll in training.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const enrollment = createTrainingEnrollment({
+      trainingId: req.params.id,
+      userId: session.id,
+      candidateName: session.fullName,
+      customFields: (body.customFields && typeof body.customFields === 'object') ? (body.customFields as Record<string, unknown>) : {},
+    });
+    fapiJson(res, 201, { ok: true, enrollment });
+  });
+
+  router.get('/training/my-enrollments', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const enrollments = listTrainingEnrollments(session.id);
+    fapiJson(res, 200, { ok: true, enrollments, count: enrollments.length });
+  });
+
+  router.get('/training/enrollments', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session || !isAdminOrTenantAdmin(session.role)) {
+      fapiError(res, session ? 403 : 401, session ? 'FORBIDDEN_ADMIN' : 'AUTH_REQUIRED', 'Ops access required.');
+      return;
+    }
+    const enrollments = listTrainingEnrollments();
+    fapiJson(res, 200, { ok: true, enrollments, count: enrollments.length });
+  });
+
+  router.patch('/training/enrollments/:id', async (req: Request, res: Response) => {
+    const session = await goAuthenticate(req, res);
+    if (!session) {
+      fapiError(res, 401, 'AUTH_REQUIRED', 'Sign in first.');
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const enrollment = updateTrainingEnrollment(req.params.id, {
+      status: typeof body.status === 'string' ? body.status : undefined,
+      feedbackRating: body.feedbackRating !== undefined ? Number(body.feedbackRating) : undefined,
+      feedbackComments: typeof body.feedbackComments === 'string' ? body.feedbackComments : undefined,
+    });
+    if (!enrollment) {
+      fapiError(res, 404, 'ENROLLMENT_NOT_FOUND', 'Enrollment not found.');
+      return;
+    }
+    fapiJson(res, 200, { ok: true, enrollment });
+  });
+
+  // --- Vendor & Customer Portals ---
+  router.get('/vendor/master/addresses', (_req: Request, res: Response) => {
+    const addresses = listVendorMasterAddresses();
+    fapiJson(res, 200, { ok: true, addresses });
+  });
+
+  router.get('/vendor/master/services', (_req: Request, res: Response) => {
+    const services = listVendorMasterServices();
+    fapiJson(res, 200, { ok: true, services });
+  });
+
+  router.post('/vendor/register', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const companyName = String(body.companyName ?? '').trim();
+    if (!email || !email.includes('@') || !companyName) {
+      fapiError(res, 400, 'VALIDATION_ERROR', 'Company name and valid email are required.');
+      return;
+    }
+    const result = registerVendorRecord({
+      companyName,
+      panNumber: String(body.panNumber ?? ''),
+      gstNumber: String(body.gstNumber ?? ''),
+      email,
+      phone: String(body.phone ?? ''),
+      contactPerson: String(body.contactPerson ?? companyName),
+      password: typeof body.password === 'string' ? body.password : undefined,
+      payload: body,
+    });
+    fapiJson(res, 201, { ok: true, vendorId: result.id, status: result.status });
+  });
+
+  router.post('/vendor/login', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const identifier = String(body.email ?? body.username ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const user = findUserByIdentifier(identifier);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      fapiEnvelopeError(res, 401, 'INVALID_CREDENTIALS', 'Invalid vendor email or password.');
+      return;
+    }
+    const jti = crypto.randomUUID();
+    const expiresAtSec = Math.floor(Date.now() / 1000) + 8 * 60 * 60;
+    const token = issueJwt(user, jti, expiresAtSec);
+    registerSessionJti(jti, user.id, new Date(expiresAtSec * 1000).toISOString());
+    const safeUser = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      fullName: user.fullName,
+      department: user.department,
+      role: user.role,
+      profileType: user.profileType,
+      createdAt: user.createdAt,
+    };
+    const payload = { ok: true, token, user: safeUser };
+    fapiEnvelopeJson(res, 200, payload, payload);
+  });
+
+  router.post('/customer/register', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const companyName = String(body.companyName ?? body.organization ?? 'Enterprise Client').trim();
+    const fullName = String(body.fullName ?? body.contactPerson ?? companyName).trim();
+    if (!email || !email.includes('@') || password.length < 8) {
+      fapiError(res, 400, 'VALIDATION_ERROR', 'Valid email and password (min 8 chars) are required.');
+      return;
+    }
+    if (findUserByIdentifier(email)) {
+      fapiError(res, 409, 'DUPLICATE_ACCOUNT', 'An account with this email already exists.');
+      return;
+    }
+    const result = registerCustomerRecord({
+      companyName,
+      fullName,
+      email,
+      phone: String(body.phone ?? ''),
+      password,
+      payload: body,
+    });
+    fapiJson(res, 201, { ok: true, customerId: result.id, user: result.user });
+  });
+
+  router.post('/customer/login', (req: Request, res: Response) => {
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const identifier = String(body.email ?? body.username ?? '').trim().toLowerCase();
+    const password = String(body.password ?? '');
+    const user = findUserByIdentifier(identifier);
+    if (!user || !verifyPassword(password, user.passwordHash)) {
+      fapiError(res, 401, 'INVALID_CREDENTIALS', 'Invalid customer email or password.');
+      return;
+    }
+    const jti = crypto.randomUUID();
+    const expiresAtSec = Math.floor(Date.now() / 1000) + 8 * 60 * 60;
+    const token = issueJwt(user, jti, expiresAtSec);
+    registerSessionJti(jti, user.id, new Date(expiresAtSec * 1000).toISOString());
+    const safeUser = {
+      id: user.id,
+      username: user.username,
+      email: user.email,
+      fullName: user.fullName,
+      department: user.department,
+      role: user.role,
+      profileType: user.profileType,
+      createdAt: user.createdAt,
+    };
+    fapiJson(res, 200, { ok: true, token, user: safeUser });
   });
 
   return router;

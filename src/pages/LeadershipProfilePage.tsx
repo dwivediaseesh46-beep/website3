@@ -102,8 +102,8 @@ export function LeadershipProfilePage() {
           <div className="flex items-center gap-2 mt-2">
             <span className={`px-2 py-0.5 rounded-md font-mono text-mono-xs ${
               member.isActive
-                ? 'bg-green-500/10 text-green-600 border border-green-200/50'
-                : 'bg-slate-500/10 text-slate-600 border border-slate-200/50'
+                ? 'bg-success/10 text-success border border-success/40'
+                : 'bg-surface-container-high text-on-surface-variant border border-outline-variant'
             }`}>
               {member.isActive ? 'Active' : 'Inactive'}
             </span>

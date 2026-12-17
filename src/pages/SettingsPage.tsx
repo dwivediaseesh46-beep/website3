@@ -1,9 +1,9 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSavior } from '../context/SaviorContext';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { LeadershipMember, DEFAULT_LEADERSHIP } from '../data/saviorData';
 
-type AppRole = 'tenantadmin' | 'admin' | 'viewer' | 'visitor';
+type AppRole = 'tenantadmin' | 'admin' | 'approver' | 'customer' | 'vendor' | 'viewer' | 'visitor';
 type UserProfileType = 'staff' | 'recruitment' | 'visitor';
 
 interface SettingsUser {
@@ -230,7 +230,27 @@ export function SettingsPage() {
   const [qaTestLoading, setQaTestLoading] = useState(false);
   const [qaTestResult, setQaTestResult] = useState<{ reply: string; source: string } | null>(null);
 
-  const isAdmin = currentUser?.role === 'tenantadmin' || currentUser?.role === 'admin';
+  const isAdmin =
+    currentUser?.role === 'tenantadmin' ||
+    currentUser?.role === 'admin' ||
+    currentUser?.role === 'approver';
+
+  // Clean landing by default: feature sections render only when their
+  // menu/card hash is active (no clutter on default load).
+  const location = useLocation();
+  const sectionFromHash = (hash: string): string => {
+    if (hash === '#leadership-team') return 'leadership';
+    if (hash === '#copilot-qa-manager') return 'copilot';
+    if (hash === '#master-data') return 'master';
+    if (hash === '#admin-settings') return 'smtp';
+    if (hash === '#admin-users' || hash === '#admin-roles') return 'users';
+    return '';
+  };
+  const [section, setSection] = useState(() => sectionFromHash(location.hash));
+  useEffect(() => {
+    setSection(sectionFromHash(location.hash));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.hash]);
 
   useEffect(() => {
     if (!isAdmin) {
@@ -429,7 +449,7 @@ export function SettingsPage() {
     setCreatingUser(true);
     setMessage({ text: '', type: 'success' });
     try {
-      const res = await fetch(`${API_BASE}/users`, {
+      const res = await fetch(`${API_BASE}/settings/users`, {
         method: 'POST',
         headers: fapiHeaders(authToken, { 'Content-Type': 'application/json' }),
         body: JSON.stringify({
@@ -701,6 +721,9 @@ export function SettingsPage() {
   const roleOptions: { value: AppRole; label: string }[] = [
     { value: 'tenantadmin', label: 'Tenant Admin' },
     { value: 'admin', label: 'Admin' },
+    { value: 'approver', label: 'Approver' },
+    { value: 'customer', label: 'Customer' },
+    { value: 'vendor', label: 'Vendor' },
     { value: 'viewer', label: 'Viewer' },
     { value: 'visitor', label: 'Visitor' },
   ];
@@ -765,21 +788,95 @@ export function SettingsPage() {
         <div
           className={`rounded-lg p-gutter-md mb-gutter-md flex items-center gap-3 ${
             message.type === 'success'
-              ? 'bg-green-50/50 border border-green-200/50 text-green-700'
-              : 'bg-red-50/50 border border-red-200/50 text-red-700'
+              ? 'bg-success-container/60 border border-success/40 text-on-success-container'
+              : 'bg-error-container/60 border border-error/40 text-on-error-container'
           }`}
         >
           <span className={`material-symbols-outlined ${
-            message.type === 'success' ? 'text-green-600' : 'text-red-600'
+            message.type === 'success' ? 'text-success' : 'text-error'
           }`}>{message.type === 'success' ? 'check_circle' : 'error'}</span>
           <span className="font-body text-body-md">{message.text}</span>
+        </div>
+      )}
+
+      {section !== '' && (
+        <div className="mb-gutter-md">
+          <Link
+            to="/settings"
+            className="inline-flex items-center gap-1 font-label text-label-md text-primary hover:underline"
+          >
+            <span className="material-symbols-outlined text-title-md" aria-hidden="true">
+              arrow_back
+            </span>
+            <span>Back to Admin Home</span>
+          </Link>
+        </div>
+      )}
+
+      {section === '' && (
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-gutter-md mb-gutter-lg">
+          {[
+            {
+              to: '/settings/users',
+              icon: 'group',
+              title: 'Users',
+              desc: 'Central data grid — search, pagination, Add / View / Edit / soft-delete.',
+            },
+            {
+              to: '/settings/roles',
+              icon: 'admin_panel_settings',
+              title: 'Roles',
+              desc: 'Central data grid — add custom roles, assign instantly, soft-delete safely.',
+            },
+            {
+              to: '/settings/smtp',
+              icon: 'mail',
+              title: 'SMTP Configuration',
+              desc: 'Outbound email for interview confirmations & visitor credentials.',
+            },
+            {
+              to: '/settings#leadership-team',
+              icon: 'groups',
+              title: 'Leadership Team',
+              desc: 'Add / edit Director, CTO, VP Sales, CFO, Head Support & Head HR profiles.',
+            },
+            {
+              to: '/settings#copilot-qa-manager',
+              icon: 'auto_awesome',
+              title: 'AI Copilot Knowledge Base',
+              desc: 'Teach SAVIOR AI Copilot with custom Q&A entries — no external key required.',
+            },
+            {
+              to: '/settings#master-data',
+              icon: 'database',
+              title: 'Assessment Master Data',
+              desc: 'Dropdown dictionary for industry, state, city, database, reader & software.',
+            },
+          ].map((card) => (
+            <Link
+              key={card.title}
+              to={card.to}
+              className="bg-surface-container-lowest border border-outline-variant hover:border-primary/60 transition-colors rounded-xl p-gutter-lg flex flex-col gap-gutter-sm"
+            >
+              <span className="material-symbols-outlined text-primary text-headline-sm" aria-hidden="true">
+                {card.icon}
+              </span>
+              <span className="font-headline text-title-md text-on-surface">{card.title}</span>
+              <span className="font-body text-body-md text-on-surface-variant flex-1">{card.desc}</span>
+              <span className="font-label text-label-md text-primary">Open →</span>
+            </Link>
+          ))}
         </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
         {/* User Management */}
         <div className="lg:col-span-8 space-y-gutter-lg">
-          <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg">
+          {section === 'users' && (<>
+          <section
+            id="admin-users"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg"
+          >
             <div className="flex items-center justify-between mb-gutter-lg">
               <h2 className="font-headline text-title-lg text-on-surface">User Management</h2>
               <span className="font-mono text-mono-sm text-primary">{users.length} users</span>
@@ -813,12 +910,18 @@ export function SettingsPage() {
                         <span
                           className={`px-2 py-1 rounded-md font-mono text-mono-xs ${
                             user.role === 'tenantadmin'
-                              ? 'bg-purple-500/10 text-purple-600'
+                              ? 'bg-tertiary/10 text-tertiary'
                               : user.role === 'admin'
-                                ? 'bg-blue-500/10 text-blue-600'
-                                : user.role === 'viewer'
-                                  ? 'bg-amber-500/10 text-amber-600'
-                                  : 'bg-slate-500/10 text-slate-600'
+                                ? 'bg-primary/10 text-primary'
+                                : user.role === 'approver'
+                                  ? 'bg-success/10 text-success'
+                                  : user.role === 'customer'
+                                    ? 'bg-info/10 text-info'
+                                    : user.role === 'vendor'
+                                      ? 'bg-warning/10 text-warning'
+                                      : user.role === 'viewer'
+                                        ? 'bg-surface-container-high text-on-surface-variant'
+                                        : 'bg-surface-container-high text-on-surface-variant'
                           }`}
                         >
                           {user.role}
@@ -885,7 +988,7 @@ export function SettingsPage() {
                               <button
                                 onClick={() => handleDeleteUser(user.id)}
                                 disabled={saving}
-                                className="ml-2 px-3 py-1.5 rounded-md bg-red-500 text-on-red-500 font-mono text-mono-xs hover:bg-red-600 transition-colors disabled:opacity-50"
+                                className="ml-2 px-3 py-1.5 rounded-md bg-error text-on-error font-mono text-mono-xs hover:bg-error/85 transition-colors disabled:opacity-50"
                               >
                                 Delete
                               </button>
@@ -914,8 +1017,11 @@ export function SettingsPage() {
             </div>
           </section>
 
-          {/* Create User Form */}
-          <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg space-y-gutter-lg">
+          {/* Create User Form (Roles) */}
+          <section
+            id="admin-roles"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg space-y-gutter-lg"
+          >
             <div className="flex items-center justify-between mb-gutter-lg">
               <h2 className="font-headline text-title-lg text-on-surface">Create User</h2>
               <span className="font-mono text-mono-sm text-primary">TenantAdmin / Admin only</span>
@@ -1042,11 +1148,16 @@ export function SettingsPage() {
               <span className="font-mono text-mono-sm text-on-surface-variant">Loading...</span>
             </div>
           )}
+          </>)}
         </div>
 
         {/* SMTP & Settings */}
         <div className="lg:col-span-4 space-y-gutter-lg">
-          <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg">
+          {section === 'smtp' && (
+          <section
+            id="admin-settings"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg"
+          >
             <h2 className="font-headline text-title-lg text-on-surface mb-gutter-md">
               SMTP Configuration
             </h2>
@@ -1143,9 +1254,14 @@ export function SettingsPage() {
               </button>
             </form>
           </section>
+          )}
 
           {/* Leadership Team Settings */}
-          <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg">
+          {section === 'leadership' && (<>
+          <section
+            id="leadership-team"
+            className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg"
+          >
             <div className="flex items-center justify-between mb-gutter-md">
               <div>
                 <h2 className="font-headline text-title-lg text-on-surface">
@@ -1229,7 +1345,7 @@ export function SettingsPage() {
                       <button
                         onClick={() => handleDeleteLeadership(member.id)}
                         disabled={leadershipSaving}
-                        className="px-3 py-1.5 rounded-md bg-red-500 text-on-red-500 font-mono text-mono-xs hover:bg-red-600 transition-colors disabled:opacity-50"
+                        className="px-3 py-1.5 rounded-md bg-error text-on-error font-mono text-mono-xs hover:bg-error/85 transition-colors disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -1244,8 +1360,8 @@ export function SettingsPage() {
                     </span>
                     <span className={`px-2 py-0.5 rounded-md font-mono text-mono-xs ${
                       member.isActive
-                        ? 'bg-green-500/10 text-green-600 border border-green-200/50'
-                        : 'bg-slate-500/10 text-slate-600 border border-slate-200/50'
+                        ? 'bg-success/10 text-success border border-success/40'
+                        : 'bg-surface-container-high text-on-surface-variant border border-outline-variant'
                     }`}>
                       {member.isActive ? 'Active' : 'Inactive'}
                     </span>
@@ -1421,15 +1537,17 @@ export function SettingsPage() {
             </div>
             <button
               onClick={() => logout()}
-              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-red-500 text-on-red-500 font-label text-label-md hover:bg-red-600 transition-colors"
+              className="w-full inline-flex items-center justify-center gap-2 px-4 py-2 rounded-md bg-error text-on-error font-label text-label-md hover:bg-error/85 transition-colors"
             >
               Sign Out
             </button>
           </section>
+          </>)}
         </div>
       </div>
 
       {/* AI Copilot Q&A Knowledge Base (Zero External Key Required) */}
+      {section === 'copilot' && (
       <section
         id="copilot-qa-manager"
         className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg mt-gutter-lg space-y-gutter-lg"
@@ -1670,8 +1788,8 @@ export function SettingsPage() {
                       <span
                         className={`px-2 py-0.5 rounded font-mono text-mono-xs ${
                           item.isActive
-                            ? 'bg-green-500/10 text-green-700 border border-green-300/60'
-                            : 'bg-slate-500/10 text-slate-600 border border-slate-300/60'
+                            ? 'bg-success/10 text-on-success-container border border-success/50'
+                            : 'bg-surface-container-high text-on-surface-variant border border-outline-variant'
                         }`}
                       >
                         {item.isActive ? 'Active' : 'Inactive'}
@@ -1711,7 +1829,7 @@ export function SettingsPage() {
                           type="button"
                           onClick={() => void handleDeleteCopilotQa(item.id)}
                           disabled={copilotQaSaving}
-                          className="px-2.5 py-1.5 rounded-md bg-red-600 text-white font-mono text-mono-xs whitespace-nowrap hover:bg-red-700 transition-colors disabled:opacity-50"
+                          className="px-2.5 py-1.5 rounded-md bg-error text-white font-mono text-mono-xs whitespace-nowrap hover:bg-error/85 transition-colors disabled:opacity-50"
                         >
                           Confirm Delete
                         </button>
@@ -1728,7 +1846,7 @@ export function SettingsPage() {
                         type="button"
                         onClick={() => setConfirmDeleteQaId(item.id)}
                         disabled={copilotQaSaving}
-                        className="px-2.5 py-1.5 rounded-md bg-red-500 text-white font-mono text-mono-xs whitespace-nowrap hover:bg-red-600 transition-colors disabled:opacity-50"
+                        className="px-2.5 py-1.5 rounded-md bg-error text-white font-mono text-mono-xs whitespace-nowrap hover:bg-error/85 transition-colors disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -1756,8 +1874,10 @@ export function SettingsPage() {
           </div>
         )}
       </section>
+      )}
 
       {/* Master Data Management (Full Width) */}
+      {section === 'master' && (
       <section className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg mt-gutter-lg">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md mb-gutter-lg">
           <div>
@@ -1835,8 +1955,8 @@ export function SettingsPage() {
                     <span
                       className={`px-2 py-1 rounded-md font-mono text-mono-xs ${
                         m.isActive
-                          ? 'bg-green-500/10 text-green-600 border border-green-200/50'
-                          : 'bg-slate-500/10 text-slate-600 border border-slate-200/50'
+                          ? 'bg-success/10 text-success border border-success/40'
+                          : 'bg-surface-container-high text-on-surface-variant border border-outline-variant'
                       }`}
                     >
                       {m.isActive ? 'Active' : 'Inactive'}
@@ -1854,7 +1974,7 @@ export function SettingsPage() {
                       <button
                         onClick={() => handleDeleteMaster(m.id)}
                         disabled={mastersSaving}
-                        className="ml-1 px-2 py-1 rounded-md bg-red-500 text-on-red-500 font-mono text-mono-xs hover:bg-red-600 transition-colors disabled:opacity-50"
+                        className="ml-1 px-2 py-1 rounded-md bg-error text-on-error font-mono text-mono-xs hover:bg-error/85 transition-colors disabled:opacity-50"
                       >
                         Delete
                       </button>
@@ -1980,6 +2100,7 @@ export function SettingsPage() {
           </form>
         </div>
       </section>
+      )}
     </div>
   );
 }

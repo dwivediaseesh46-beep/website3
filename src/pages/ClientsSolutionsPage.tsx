@@ -115,7 +115,7 @@ export function ClientsSolutionsPage() {
 
           {/* Sector Filter Tabs */}
           <div
-            className="flex flex-wrap items-center gap-gutter-xs"
+            className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant self-start md:self-auto"
             role="tablist"
             aria-label="Filter clients by industry sector"
           >
@@ -125,11 +125,13 @@ export function ClientsSolutionsPage() {
                 <button
                   key={tab.id}
                   type="button"
+                  role="tab"
+                  aria-selected={active}
                   onClick={() => setSector(tab.id)}
-                  className={`px-gutter-md py-2 rounded-lg font-label text-label-md whitespace-nowrap transition-colors ${
+                  className={`px-3.5 py-1.5 rounded-md font-label text-label-md whitespace-nowrap transition-colors ${
                     active
-                      ? 'bg-primary text-on-primary'
-                      : 'bg-surface-container-low border border-outline-variant text-on-surface-variant hover:text-primary'
+                      ? 'bg-primary text-on-primary shadow-sm'
+                      : 'text-on-surface-variant hover:text-on-surface'
                   }`}
                 >
                   {tab.label}
@@ -143,7 +145,7 @@ export function ClientsSolutionsPage() {
           {filteredClients.map((client) => (
             <article
               key={client.name}
-              className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-lg flex flex-col justify-between gap-gutter-sm h-full"
+              className="bg-surface-container-lowest border border-outline-variant hover:border-primary/50 transition-colors rounded-xl p-gutter-lg flex flex-col justify-between gap-gutter-sm h-full"
             >
               <div className="flex flex-col gap-gutter-xs">
                 <span
@@ -176,7 +178,7 @@ export function ClientsSolutionsPage() {
           </div>
           <Link
             to="/support-sales-desk"
-            className="px-5 py-2.5 rounded-lg bg-primary text-on-primary font-label text-label-md hover:bg-primary-container transition-colors shrink-0"
+            className="px-5 py-2.5 rounded-lg bg-primary text-on-primary font-label text-label-md hover:bg-primary-container transition-colors shrink-0 whitespace-nowrap"
           >
             Request Client References →
           </Link>
@@ -191,7 +193,7 @@ export function ClientsSolutionsPage() {
         <div className="max-w-7xl mx-auto px-page-margin py-section flex flex-col gap-gutter-xl">
           <div className="flex flex-col md:flex-row md:items-end justify-between gap-gutter-md">
             <div className="flex flex-col gap-gutter-sm max-w-2xl">
-              <span className="font-label text-label-md text-tertiary">End-to-End Solutions</span>
+              <span className="font-mono text-mono-sm text-tertiary">End-to-End Solutions</span>
               <h2 className="font-headline text-headline-lg-mobile md:text-headline-lg text-on-surface text-balance">
                 Zero Third-Party Interfaces. Complete Turnkey Architecture.
               </h2>
@@ -202,7 +204,7 @@ export function ClientsSolutionsPage() {
             </div>
             <Link
               to="/ai-solutions-catalog"
-              className="font-label text-label-lg text-primary hover:underline shrink-0"
+              className="font-label text-label-lg text-primary hover:underline shrink-0 whitespace-nowrap"
             >
               Open Full AI Solutions Catalog →
             </Link>
@@ -212,7 +214,7 @@ export function ClientsSolutionsPage() {
             {TURNKEY_SOLUTIONS.map((sol) => (
               <article
                 key={sol.title}
-                className="bg-surface-container-lowest border border-outline-variant rounded-lg p-gutter-lg flex flex-col justify-between gap-gutter-md h-full"
+                className="bg-surface-container-lowest border border-outline-variant hover:border-primary/50 transition-colors rounded-xl p-gutter-lg flex flex-col justify-between gap-gutter-md h-full"
               >
                 <div className="flex flex-col gap-gutter-sm">
                   <div className="flex items-center justify-between">
@@ -240,7 +242,7 @@ export function ClientsSolutionsPage() {
                 <button
                   type="button"
                   onClick={() => void quickAskAi(sol.prompt, 'recommend')}
-                  className="self-start font-label text-label-md text-primary hover:underline"
+                  className="self-start font-label text-label-md text-primary hover:underline pt-gutter-sm border-t border-outline-variant w-full text-left"
                 >
                   Ask AI for Architecture →
                 </button>

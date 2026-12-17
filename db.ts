@@ -32,13 +32,13 @@ const db = new DatabaseSync(dbPath);
         email TEXT UNIQUE NOT NULL,
         full_name TEXT NOT NULL,
         department TEXT NOT NULL,
-        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'viewer', 'visitor')),
+        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'approver', 'customer', 'vendor', 'viewer', 'visitor')),
         profile_type TEXT NOT NULL DEFAULT 'staff' CHECK (profile_type IN ('staff', 'recruitment', 'visitor')),
         password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
       );
     `);
-  } else if (!existingUsersTable.sql.includes("'tenantadmin'")) {
+  } else if (!existingUsersTable.sql.includes("'approver'")) {
     db.exec(`
       PRAGMA foreign_keys = OFF;
       PRAGMA legacy_alter_table = ON;
@@ -50,7 +50,7 @@ const db = new DatabaseSync(dbPath);
         email TEXT UNIQUE NOT NULL,
         full_name TEXT NOT NULL,
         department TEXT NOT NULL,
-        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'viewer', 'visitor')),
+        role TEXT NOT NULL CHECK (role IN ('tenantadmin', 'admin', 'approver', 'customer', 'vendor', 'viewer', 'visitor')),
         profile_type TEXT NOT NULL DEFAULT 'staff' CHECK (profile_type IN ('staff', 'recruitment', 'visitor')),
         password_hash TEXT NOT NULL,
         created_at TEXT NOT NULL
@@ -58,12 +58,15 @@ const db = new DatabaseSync(dbPath);
       INSERT INTO users (id, username, email, full_name, department, role, profile_type, password_hash, created_at)
       SELECT
         id,
-        email,
+        COALESCE(username, email),
         email,
         full_name,
         department,
-        CASE WHEN role = 'admin' THEN 'tenantadmin' ELSE 'viewer' END,
-        'staff',
+        CASE
+          WHEN role IN ('tenantadmin', 'admin', 'approver', 'customer', 'vendor', 'viewer', 'visitor') THEN role
+          ELSE 'viewer'
+        END,
+        COALESCE(profile_type, 'staff'),
         password_hash,
         created_at
       FROM users_legacy;
@@ -798,7 +801,189 @@ const db = new DatabaseSync(dbPath);
   db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v3', '1')`).run();
 })();
 
-export type AppRole = 'tenantadmin' | 'admin' | 'viewer' | 'visitor';
+(function seedCopilotSalesSupportQasV4() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'copilot_qas_seeded_v4'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const now = new Date().toISOString();
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO copilot_qas (
+       id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'system', ?, ?)`
+  );
+
+  const enterpriseQas = [
+    {
+      id: 'qa-savior-erp-integration-11',
+      question: 'Does SAVIOR integrate with SAP, Oracle, Tally, Zoho People, or custom ERPs via API?',
+      answer:
+        'Yes. SAVIOR Time Office (TOS), CLMS, and Payroll integrate seamlessly with major ERPs and HRMS platforms:\n• Supported Connectors: SAP ECC / S4HANA, Oracle EBS / Fusion, Microsoft Dynamics, Tally, Zoho People, greytHR, and Darwinbox.\n• API & Database Sync: Finance-Grade REST API 3.0 with signed webhooks, scheduled CSV/SFTP exports, and direct SQL Server / PostgreSQL / Oracle staging table sync.\n• Auditability: Every attendance punch, shift muster, and leave balance sync carries immutable transaction logs.',
+      keywords: 'sap, oracle, tally, zoho, greythr, darwinbox, workday, erp, hrms integration, api integration, webhook, rest api, connector, database sync',
+      category: 'integration',
+      mode: 'all-in-one',
+      sortOrder: 11,
+    },
+    {
+      id: 'qa-savior-hardware-comparison-12',
+      question: 'How do I choose between Face Recognition (FT2xx/FT3xx), Fingerprint, and Industrial IP65 readers?',
+      answer:
+        'Select your SAVIOR hardware tier based on site environment and authentication policy:\n• Corporate & Hygienic Campuses: FT2xx / FT3xx AI Dual-Lens Face + Smart Card (<0.3s anti-spoofing liveness, contactless).\n• High-Throughput Offices & Gates: 88xx / 89xx / 78xx Optical Fingerprint + RFID / MIFARE Smart Card readers.\n• Heavy Industry, Mines & Dusty Plants: SAVIOR MB / MX Rugged IP65 Series (weather-sealed, surge-protected, glove/helmet zones).\n• Access Barriers: All series connect directly to Tripod Turnstiles, Flap Barriers, Boom Barriers, and EM Locks via Wiegand / OSDP / Relay.',
+      keywords: 'compare, comparison, difference, face vs fingerprint, ft2xx, ft3xx, 88xx, 89xx, ip65, industrial, turnstile, flap barrier, boom barrier, which reader, model selection',
+      category: 'hardware',
+      mode: 'recommend',
+      sortOrder: 12,
+    },
+    {
+      id: 'qa-savior-compliance-certs-13',
+      question: 'What government, quality, and statutory certifications do SAVIOR products hold?',
+      answer:
+        'STJ Electronics (SAVIOR) holds enterprise and public-sector compliance credentials:\n• Product Compliance: BIS, TEC, STQC / UIDAI certified biometric options, and DPIIT Made in India Class-1 OEM hardware.\n• Quality & Information Security: ISO 9001 Quality Management, ISO 27001 Information Security, and CRISIL SE1A rating.\n• Labour & Statutory Ready: Built-in CLRA, Factories Act muster rolls, Form B/C/D registers, PF/ESIC/PT/LWF exports.',
+      keywords: 'certificate, certification, bis, tec, stqc, uidai, iso 9001, iso 27001, crisil, make in india, made in india, statutory, clra, factories act, compliance',
+      category: 'compliance',
+      mode: 'demo',
+      sortOrder: 13,
+    },
+    {
+      id: 'qa-savior-offline-buffer-14',
+      question: 'What happens if internet or LAN goes down? Do SAVIOR readers store punches offline?',
+      answer:
+        'Yes. All SAVIOR terminals feature high-capacity non-volatile encrypted local memory:\n• Offline Capacity: Stores 100,000 to 500,000+ transaction logs and full biometric/card templates locally on the device.\n• Zero Punch Loss: Employees keep punching uninterrupted during LAN or WAN outages.\n• Automatic Recovery: Once connectivity returns, buffered logs auto-push in chronological order to Time Office / Cloud over Zero-Trust mTLS.',
+      keywords: 'offline, internet down, network drop, buffer, local memory, power failure, auto sync, reconnect, connectivity loss',
+      category: 'hardware',
+      mode: 'recommend',
+      sortOrder: 14,
+    },
+    {
+      id: 'qa-savior-support-offline-15',
+      question: 'How do I troubleshoot a SAVIOR reader showing Offline or not syncing punches?',
+      answer:
+        'Follow this 4-step diagnostic checklist before raising an AMC dispatch ticket:\n1. Power & Link LEDs: Verify 12V DC / PoE supply and confirm solid Ethernet link LEDs at the reader RJ45 port.\n2. Network & IP Reachability: Ping the reader static IP from the Time Office server; verify subnet mask, gateway, and port 443/HTTPS mTLS allowance.\n3. Push Service Status: Check that the SAVIOR Communication / Push Listener service is running on the application server.\n4. Log Ticket if Unresolved: Capture the device serial number and error code in the AMC Support Portal or call +91 11 6564 6000 for 4-hour SLA engineer assistance.',
+      keywords: 'troubleshoot, device offline, reader offline, not syncing, sync failed, ping, communication error, lan issue, punch not coming, diagnostic',
+      category: 'support',
+      mode: 'amc',
+      sortOrder: 15,
+    },
+    {
+      id: 'qa-savior-support-biometric-16',
+      question: 'What should I do if face or fingerprint verification fails or punches show delayed?',
+      answer:
+        'Use these quick field-tested resolutions for recognition accuracy & sync speed:\n• Face Readers (FT2xx/FT3xx): Ensure overhead backlight is not directly behind the user, clean both IR/visible lenses, and re-enroll at arm’s length without glare.\n• Optical Fingerprint (88xx/89xx): Wipe the prism sensor with a dry lint-free cloth and enroll 2–3 fingers per user (recommended for shop-floor staff).\n• Sync Delay: Verify NTP time sync on the terminal and confirm batch push interval in Device Settings. Our AMC team can also push remote firmware updates.',
+      keywords: 'recognition fail, not matching, face fail, fingerprint fail, sensor dirty, firmware update, punch delay, slow recognition, enrollment issue',
+      category: 'support',
+      mode: 'amc',
+      sortOrder: 16,
+    },
+    {
+      id: 'qa-savior-amc-sla-17',
+      question: 'What does SAVIOR Annual Maintenance Contract (AMC) include and what is the SLA?',
+      answer:
+        'SAVIOR AMC plans keep mission-critical attendance and access gates running year-round:\n• 4-Hour Enterprise SLA: Priority remote diagnostics and field engineer dispatch across 50+ STJ pan-India hubs.\n• Comprehensive vs Non-Comprehensive: Comprehensive covers spare parts, PCB/sensor replacements, firmware upgrades, and preventive maintenance (PM) visits; Non-Comprehensive covers priority labour and PM visits.\n• Multi-Site Consolidated AMC: Renew or bundle hardware + Time Office/CLMS software support under one master SLA via the AMC Support Portal.',
+      keywords: 'amc, sla, preventive maintenance, spare parts, comprehensive, non comprehensive, repair, service hub, field engineer, breakdown, renew amc',
+      category: 'support',
+      mode: 'amc',
+      sortOrder: 17,
+    },
+    {
+      id: 'qa-savior-clms-turnstile-18',
+      question: 'How does SAVIOR CLMS enforce contractor headcount quotas and gate turnstile blocking?',
+      answer:
+        'SAVIOR CLMS integrates Work Order compliance directly with physical entry gates:\n• Real-Time Quota Lock: Automatically blocks gate entry on Turnstiles / FT2xx readers when a vendor exceeds sanctioned daily headcount.\n• Statutory Gate Pass Control: Auto-suspends punch access the day a worker’s safety induction, medical fitness, ESIC, or labour license expires.\n• Contractor Billing: Generates shift-wise verified man-day muster rolls ready for invoice reconciliation.',
+      keywords: 'clms, contractor, labour quota, gate pass, turnstile block, safety induction, medical expiry, muster roll, contractor billing, gate interlock',
+      category: 'software',
+      mode: 'all-in-one',
+      sortOrder: 18,
+    },
+  ];
+
+  for (const row of enterpriseQas) {
+    insertStmt.run(
+      row.id,
+      row.question,
+      row.answer,
+      row.keywords,
+      row.category,
+      row.mode,
+      row.sortOrder,
+      now,
+      now
+    );
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v4', '1')`).run();
+})();
+
+(function seedCopilotCapacityUpdatesV5() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'copilot_qas_seeded_v5'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE copilot_qas SET answer = ?, keywords = ?, updated_at = ? WHERE id = 'qa-savior-readers-01'`
+  ).run(
+    'STJ Electronics engineers four indigenous SAVIOR reader families in-house at New Delhi (Okhla Phase-2) plus vision/mobile attendance endpoints:\n• FT-1xxx / FT2xx / FT3xx Face Series: Dual-lens AI anti-spoof facial terminals scaling across 500 / 1,000 / 3,000 / 5,000 / 10,000 / 30,000 / 50,000 / up to 1,00,000 (1 Lakh) faces with 1,30,000 (1.3 Lakh) offline transaction records.\n• 8xxx / 88xx / 89xx Fingerprint + Card Series: Engineered in 500, 3,000, 5,000, and 10,000 user capacity models with battery backup.\n• 7xxx / 78xx / 79xx Smart Card Series: High-speed MIFARE DESFire readers storing 1,30,000 (1.3 Lakh) offline transactions.\n• MB / MX Industrial IP65 Series: Rugged 500–10,000 user readers for heavy plants, steel & mining.\n• Vision & Mobile: CCTV-Based Attendance Monitoring System and Mobile/Tablet-Based Face Attendance System.',
+    'reader, hardware, ft1xxx, ft2xx, ft3xx, 8xxx, 88xx, 89xx, 7xxx, 78xx, 79xx, mb, mx, biometric, face, fingerprint, smart card, industrial, 500, 1000, 3000, 5000, 10000, 30000, 50000, 1 lakh, 1.3 lakh, capacity, records, cctv, mobile, tablet',
+    now
+  );
+
+  db.prepare(
+    `UPDATE copilot_qas SET answer = ?, keywords = ?, updated_at = ? WHERE id = 'qa-savior-offline-buffer-14'`
+  ).run(
+    'Yes. SAVIOR readers feature high-capacity non-volatile encrypted local memory:\n• Face Readers (FT-1xxx/FT2xx/FT3xx): Up to 1,00,000 (1 Lakh) faces across tiered models (500–1L) and 1,30,000 (1.3 Lakh) transaction records.\n• Smart Card Readers (7xxx/78xx/79xx): 1,30,000 (1.3 Lakh) transaction capacity stored safely offline.\n• Fingerprint Readers (8xxx/88xx/89xx): 500 / 3,000 / 5,000 / 10,000 user capacity options with internal battery backup and automatic recovery over Zero-Trust mTLS.',
+    'offline, internet down, network drop, buffer, local memory, capacity, 1.3 lakh, 1 lakh, records, transactions, auto sync, reconnect',
+    now
+  );
+
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO copilot_qas (
+       id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'system', ?, ?)`
+  );
+
+  const visionQas = [
+    {
+      id: 'qa-savior-cctv-attendance-19',
+      question: 'Does SAVIOR offer a CCTV-based attendance monitoring system?',
+      answer:
+        'Yes. SAVIOR CCTV-Based Attendance Monitoring System uses AI facial recognition directly over existing RTSP/ONVIF IP CCTV camera streams:\n• Touchless Multi-Face Capture: Automatically logs IN/OUT punches as employees walk through entry corridors or shop floors without queue delays.\n• Tailgating & Zone Alerts: Detects unauthorized zone entry and live occupancy across plant floors.\n• Unified Database: Syncs directly into SAVIOR Time Office (TOS), CLMS, and Payroll under DPDP privacy controls.',
+      keywords: 'cctv, camera, tv, surveillance, passive face, attendance monitoring, rtsp, onvif, tailgating, zone occupancy',
+      category: 'software',
+      mode: 'demo',
+      sortOrder: 19,
+    },
+    {
+      id: 'qa-savior-mobile-tablet-face-20',
+      question: 'Does SAVIOR support Mobile-Based and Tablet-Based Face Attendance Systems?',
+      answer:
+        'Yes. SAVIOR provides both Mobile-Based and Tablet-Based AI Face Attendance Systems integrated natively with Time Office & Payroll:\n• Mobile-Based Face Attendance (iOS & Android): Employee selfie liveness detection paired with cryptographic GPS polygon geo-fencing and mock-GPS rejection for field and sales staff.\n• Tablet-Based Face Attendance (Kiosk Mode): Turn standard Android/Enterprise tablets into 1:N rapid facial kiosks for reception lobbies, construction sites, remote branches, and shuttle buses.\n• Zero Punch Loss: Works seamlessly with offline encrypted caching and syncs over TLS 1.3.',
+      keywords: 'mobile, tablet, kiosk, face attendance, field staff, selfie, liveness, gps, geofencing, android, ios',
+      category: 'software',
+      mode: 'demo',
+      sortOrder: 20,
+    },
+  ];
+
+  for (const row of visionQas) {
+    insertStmt.run(
+      row.id,
+      row.question,
+      row.answer,
+      row.keywords,
+      row.category,
+      row.mode,
+      row.sortOrder,
+      now,
+      now
+    );
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v5', '1')`).run();
+})();
+
+export type AppRole = 'tenantadmin' | 'admin' | 'approver' | 'customer' | 'vendor' | 'viewer' | 'visitor';
 export type UserProfileType = 'staff' | 'recruitment' | 'visitor';
 
 export interface DbUser {
@@ -809,7 +994,13 @@ export interface DbUser {
   department: string;
   role: AppRole;
   profileType: UserProfileType;
+  tenantId?: string;
+  createdId?: string;
+  updatedId?: string;
+  createdDate?: string;
+  updatedDate?: string;
   createdAt: string;
+  updatedAt?: string;
 }
 
 export interface DbEmployeeMedia {
@@ -1181,7 +1372,13 @@ function mapUserRow(row: {
     department: row.department,
     role: row.role,
     profileType: row.profile_type,
+    tenantId: 'T20261215000001',
+    createdId: 'system',
+    updatedId: 'system',
+    createdDate: row.created_at,
+    updatedDate: row.created_at,
     createdAt: row.created_at,
+    updatedAt: row.created_at,
   };
 }
 
@@ -1324,6 +1521,27 @@ export function updateUserRoleAndProfile(
     profileType,
     id
   );
+  return findUserById(id);
+}
+
+export function updateUserDetails(
+  id: string,
+  input: {
+    fullName?: string;
+    department?: string;
+    role?: AppRole;
+    profileType?: UserProfileType;
+  }
+): DbUser | null {
+  const existing = findUserById(id);
+  if (!existing) return null;
+  const fullName = input.fullName?.trim() || existing.fullName;
+  const department = input.department?.trim() ?? existing.department;
+  const role = input.role ?? existing.role;
+  const profileType = input.profileType ?? existing.profileType;
+  db.prepare(
+    `UPDATE users SET full_name = ?, department = ?, role = ?, profile_type = ? WHERE id = ?`
+  ).run(fullName, department, role, profileType, id);
   return findUserById(id);
 }
 
@@ -3263,5 +3481,1560 @@ export function deleteCopilotQa(id: string): boolean {
   const result = db.prepare(`DELETE FROM copilot_qas WHERE id = ?`).run(id);
   return Number(result.changes ?? 0) > 0;
 }
+
+/* ========================================================================
+ * Website2 Modules Schema & Repositories (Roles, CustomFields, KPI, Salary,
+ * Recruitment Extensions, LMS, Training, Vendor, Customer)
+ * ====================================================================== */
+
+const DEFAULT_TENANT_ID = 'T20261215000001';
+
+(function initializeWebsite2Modules() {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS roles (
+      id TEXT PRIMARY KEY,
+      code TEXT UNIQUE NOT NULL,
+      label TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      is_system INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      updated_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL,
+      updated_date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_field_defs (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      key TEXT NOT NULL,
+      type TEXT NOT NULL,
+      required INTEGER NOT NULL DEFAULT 0,
+      options_json TEXT NOT NULL DEFAULT '[]',
+      placeholder TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 10,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      target TEXT NOT NULL DEFAULT '',
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_field_values (
+      id TEXT PRIMARY KEY,
+      target TEXT NOT NULL,
+      record_id TEXT NOT NULL,
+      values_json TEXT NOT NULL DEFAULT '{}',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS kpi_metrics (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      formula TEXT NOT NULL DEFAULT '',
+      target_type TEXT NOT NULL DEFAULT 'higher_is_better',
+      unit TEXT NOT NULL DEFAULT '%',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      updated_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL,
+      updated_date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS kpi_targets (
+      id TEXT PRIMARY KEY,
+      metric_id TEXT NOT NULL,
+      period TEXT NOT NULL,
+      target_value REAL NOT NULL DEFAULT 0,
+      actual_value REAL NOT NULL DEFAULT 0,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS kpi_results (
+      id TEXT PRIMARY KEY,
+      metric_id TEXT NOT NULL,
+      period TEXT NOT NULL,
+      achieved_value REAL NOT NULL DEFAULT 0,
+      target_value REAL NOT NULL DEFAULT 0,
+      achievement_percent REAL NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'on_track',
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS salary_structures (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      name TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      basic_salary REAL NOT NULL DEFAULT 0,
+      currency TEXT NOT NULL DEFAULT 'INR',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      updated_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL,
+      updated_date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS salary_components (
+      id TEXT PRIMARY KEY,
+      structure_id TEXT NOT NULL,
+      component_type TEXT NOT NULL,
+      component_name TEXT NOT NULL,
+      amount_type TEXT NOT NULL,
+      value REAL NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS payroll_runs (
+      id TEXT PRIMARY KEY,
+      period TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'completed',
+      total_gross REAL NOT NULL DEFAULT 0,
+      total_deductions REAL NOT NULL DEFAULT 0,
+      total_net REAL NOT NULL DEFAULT 0,
+      employee_count INTEGER NOT NULL DEFAULT 0,
+      tenant_id TEXT NOT NULL DEFAULT '${DEFAULT_TENANT_ID}',
+      created_id TEXT NOT NULL DEFAULT 'system',
+      created_date TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS recruitment_interviews (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL,
+      candidate_name TEXT NOT NULL DEFAULT '',
+      role_title TEXT NOT NULL DEFAULT '',
+      round TEXT NOT NULL DEFAULT 'Technical Interview',
+      interview_date TEXT NOT NULL,
+      interview_time TEXT NOT NULL,
+      interview_mode TEXT NOT NULL,
+      venue TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'scheduled',
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS recruitment_offers (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL,
+      candidate_name TEXT NOT NULL,
+      candidate_email TEXT NOT NULL,
+      role_title TEXT NOT NULL DEFAULT '',
+      position_title TEXT NOT NULL DEFAULT '',
+      department TEXT NOT NULL DEFAULT '',
+      location TEXT NOT NULL DEFAULT '',
+      joining_date TEXT NOT NULL DEFAULT '',
+      offer_valid_until TEXT NOT NULL DEFAULT '',
+      ctc_annual TEXT NOT NULL DEFAULT '',
+      monthly_ctc TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'issued',
+      terms_json TEXT NOT NULL DEFAULT '[]',
+      issued_at TEXT NOT NULL,
+      hr_name TEXT NOT NULL DEFAULT '',
+      hr_email TEXT NOT NULL DEFAULT '',
+      confirmed_at TEXT,
+      candidate_phone TEXT NOT NULL DEFAULT '',
+      id_type TEXT NOT NULL DEFAULT '',
+      id_number TEXT NOT NULL DEFAULT '',
+      notice_period TEXT NOT NULL DEFAULT '',
+      signature_name TEXT NOT NULL DEFAULT '',
+      accepted_terms INTEGER NOT NULL DEFAULT 0,
+      start_date_confirmed INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS recruitment_candidate_dossiers (
+      id TEXT PRIMARY KEY,
+      application_id TEXT UNIQUE NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      education_json TEXT NOT NULL DEFAULT '[]',
+      pan_json TEXT,
+      dl_json TEXT,
+      photo_json TEXT,
+      cheque_json TEXT,
+      bank_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS recruitment_interview_passes (
+      id TEXT PRIMARY KEY,
+      application_id TEXT NOT NULL,
+      user_id TEXT NOT NULL DEFAULT '',
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'issued',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS recruitment_resignations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL DEFAULT '',
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL DEFAULT '',
+      employee_id TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT '',
+      reason_details TEXT NOT NULL DEFAULT '',
+      last_working_day TEXT NOT NULL DEFAULT '',
+      handover_contact TEXT NOT NULL DEFAULT '',
+      declaration INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'submitted',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lms_questions (
+      id TEXT PRIMARY KEY,
+      profile TEXT NOT NULL,
+      question TEXT NOT NULL,
+      options_json TEXT NOT NULL,
+      correct_index INTEGER NOT NULL DEFAULT 0,
+      marks INTEGER NOT NULL DEFAULT 1,
+      difficulty TEXT NOT NULL DEFAULT 'Medium',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lms_test_submissions (
+      id TEXT PRIMARY KEY,
+      test_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      profile TEXT NOT NULL,
+      score INTEGER NOT NULL DEFAULT 0,
+      total_marks INTEGER NOT NULL DEFAULT 0,
+      correct_count INTEGER NOT NULL DEFAULT 0,
+      total_questions INTEGER NOT NULL DEFAULT 0,
+      answers_json TEXT NOT NULL DEFAULT '[]',
+      results_json TEXT NOT NULL DEFAULT '[]',
+      started_at TEXT,
+      submitted_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS trainings (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      agenda TEXT NOT NULL DEFAULT '',
+      prerequisites TEXT NOT NULL DEFAULT '',
+      trainer TEXT NOT NULL DEFAULT '',
+      mode TEXT NOT NULL DEFAULT 'Online',
+      duration_hours INTEGER NOT NULL DEFAULT 2,
+      scheduled_date TEXT NOT NULL DEFAULT '',
+      scheduled_time TEXT NOT NULL DEFAULT '',
+      venue TEXT NOT NULL DEFAULT '',
+      seats INTEGER NOT NULL DEFAULT 30,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      is_published INTEGER NOT NULL DEFAULT 1,
+      custom_fields_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      deleted_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS training_enrollments (
+      id TEXT PRIMARY KEY,
+      training_id TEXT NOT NULL,
+      user_id TEXT NOT NULL,
+      candidate_name TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'enrolled',
+      custom_fields_json TEXT NOT NULL DEFAULT '{}',
+      feedback_rating INTEGER,
+      feedback_comments TEXT NOT NULL DEFAULT '',
+      enrolled_at TEXT NOT NULL,
+      completed_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS vendor_master_addresses (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      address_line TEXT NOT NULL,
+      city TEXT NOT NULL,
+      state TEXT NOT NULL,
+      country TEXT NOT NULL DEFAULT 'India',
+      pincode TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS vendor_master_services (
+      id TEXT PRIMARY KEY,
+      label TEXT NOT NULL,
+      code TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS vendors (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      company_name TEXT NOT NULL,
+      pan_number TEXT NOT NULL,
+      gst_number TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS customers (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      company_name TEXT NOT NULL,
+      full_name TEXT NOT NULL,
+      email TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
+    );
+  `);
+
+  const now = new Date().toISOString();
+
+  // Seed system roles if empty
+  const roleCount = db.prepare(`SELECT COUNT(*) AS cnt FROM roles`).get() as { cnt: number };
+  if (Number(roleCount?.cnt ?? 0) === 0) {
+    const insRole = db.prepare(
+      `INSERT OR IGNORE INTO roles (id, code, label, description, is_system, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 1, ?, 'system', 'system', ?, ?, ?, ?)`
+    );
+    const systemRoles = [
+      ['role-tenantadmin', 'tenantadmin', 'Tenant Admin', 'Full multi-tenant administration, RBAC, and system governance', 1],
+      ['role-admin', 'admin', 'Admin', 'Enterprise operations, HR approvals, settings, and master data', 1],
+      ['role-approver', 'approver', 'Approver', 'Gate passes, travel requests, HR shortlisting, and operational approvals', 1],
+      ['role-customer', 'customer', 'Customer', 'Enterprise CRM portal, project quotes, and AMC access', 1],
+      ['role-vendor', 'vendor', 'Vendor', 'Vendor portal, PO tracking, and AMC supplier operations', 1],
+      ['role-viewer', 'viewer', 'Viewer', 'Standard staff or candidate workspace access', 1],
+      ['role-visitor', 'visitor', 'Visitor', 'Visitor Gate Pass portal and campus entry confirmation', 1],
+    ] as const;
+    for (const [id, code, label, description, isSystem] of systemRoles) {
+      insRole.run(id, code, label, description, isSystem, DEFAULT_TENANT_ID, now, now, now, now);
+    }
+  }
+
+  // Seed starter custom fields if empty
+  const cfCount = db.prepare(`SELECT COUNT(*) AS cnt FROM custom_field_defs`).get() as { cnt: number };
+  if (Number(cfCount?.cnt ?? 0) === 0) {
+    const insCf = db.prepare(
+      `INSERT OR IGNORE INTO custom_field_defs (id, label, key, type, required, options_json, placeholder, sort_order, is_active, target, tenant_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
+    );
+    const starterFields = [
+      ['cf-hire-priority', 'Hiring priority', 'hiring_priority', 'listbox', 0, '["Critical","High","Medium","Low"]', 'Select priority', 10, 'recruitment/job-post'],
+      ['cf-hire-manager', 'Hiring manager', 'hiring_manager', 'text', 0, '[]', 'Hiring manager name', 20, 'recruitment/job-post'],
+      ['cf-budget-ok', 'Budget approved', 'budget_approved', 'radio', 0, '["Yes","No"]', '', 30, 'recruitment/job-post'],
+      ['cf-cand-photo', 'Candidate photo', 'photo', 'photo', 0, '[]', 'Upload photo', 10, 'recruitment/candidate-apply'],
+      ['cf-cand-sig', 'Candidate signature', 'signature', 'signature', 0, '[]', 'Signature', 20, 'recruitment/candidate-apply'],
+      ['cf-cand-relocate', 'Willing to relocate', 'willing_to_relocate', 'radio', 0, '["Yes","No"]', '', 30, 'recruitment/candidate-apply'],
+      ['cf-cand-exp', 'Years of experience', 'years_experience', 'number', 0, '[]', 'e.g. 4', 40, 'recruitment/candidate-apply'],
+    ] as const;
+    for (const [id, label, key, type, required, optionsJson, placeholder, sortOrder, target] of starterFields) {
+      insCf.run(id, label, key, type, required, optionsJson, placeholder, sortOrder, target, DEFAULT_TENANT_ID, now, now);
+    }
+  }
+
+  // Seed starter KPI metrics if empty
+  const kpiCount = db.prepare(`SELECT COUNT(*) AS cnt FROM kpi_metrics`).get() as { cnt: number };
+  if (Number(kpiCount?.cnt ?? 0) === 0) {
+    db.prepare(
+      `INSERT OR IGNORE INTO kpi_metrics (id, code, name, description, formula, target_type, unit, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'system', 'system', ?, ?, ?, ?)`
+    ).run('kpi-amc-sla', 'amc_sla_resolution', 'AMC Ticket Resolution SLA', 'Percentage of enterprise AMC tickets resolved within 4-hour SLA', '(resolved_on_time / total_tickets) * 100', 'higher_is_better', '%', DEFAULT_TENANT_ID, now, now, now, now);
+    db.prepare(
+      `INSERT OR IGNORE INTO kpi_metrics (id, code, name, description, formula, target_type, unit, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, 'system', 'system', ?, ?, ?, ?)`
+    ).run('kpi-device-uptime', 'device_uptime_pct', 'Biometric Reader Uptime', 'Active FT2xx/FT3xx & 88xx terminal telemetry uptime across plants', '(online_minutes / scheduled_minutes) * 100', 'higher_is_better', '%', DEFAULT_TENANT_ID, now, now, now, now);
+    db.prepare(
+      `INSERT OR IGNORE INTO kpi_results (id, metric_id, period, achieved_value, target_value, achievement_percent, status, tenant_id, created_id, created_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'system', ?)`
+    ).run('kpi-res-1', 'kpi-amc-sla', '2026-Q4', 98.4, 97.0, 101.4, 'achieved', DEFAULT_TENANT_ID, now);
+  }
+
+  // Seed starter salary structure if empty
+  const salCount = db.prepare(`SELECT COUNT(*) AS cnt FROM salary_structures`).get() as { cnt: number };
+  if (Number(salCount?.cnt ?? 0) === 0) {
+    db.prepare(
+      `INSERT OR IGNORE INTO salary_structures (id, code, name, description, basic_salary, currency, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, 'INR', 1, ?, 'system', 'system', ?, ?, ?, ?)`
+    ).run('sal-struct-l2', 'eng_l2_in', 'Engineering Grade L2 (India)', 'Standard embedded & software engineering compensation structure with PF/ESI/HRA', 45000, DEFAULT_TENANT_ID, now, now, now, now);
+    db.prepare(
+      `INSERT OR IGNORE INTO salary_components (id, structure_id, component_type, component_name, amount_type, value, is_active, tenant_id, created_id, created_date)
+       VALUES (?, 'sal-struct-l2', 'earning', 'House Rent Allowance (HRA)', 'percentage', 40, 1, ?, 'system', ?)`
+    ).run('sal-comp-hra', DEFAULT_TENANT_ID, now);
+    db.prepare(
+      `INSERT OR IGNORE INTO salary_components (id, structure_id, component_type, component_name, amount_type, value, is_active, tenant_id, created_id, created_date)
+       VALUES (?, 'sal-struct-l2', 'deduction', 'Provident Fund (EPF)', 'percentage', 12, 1, ?, 'system', ?)`
+    ).run('sal-comp-pf', DEFAULT_TENANT_ID, now);
+  }
+
+  // Seed starter LMS questions if empty
+  const lmsCount = db.prepare(`SELECT COUNT(*) AS cnt FROM lms_questions`).get() as { cnt: number };
+  if (Number(lmsCount?.cnt ?? 0) === 0) {
+    const insQ = db.prepare(
+      `INSERT OR IGNORE INTO lms_questions (id, profile, question, options_json, correct_index, marks, difficulty, is_active, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?)`
+    );
+    const starterQs = [
+      ['lms-q-1', 'General Aptitude', 'Which cryptographic transport protocol provides mutual certificate verification (mTLS) between SAVIOR readers and the enterprise server?', '["TLS 1.3 with X.509 Client Certificates","Plain HTTP over port 80","FTP Passive Mode","Telnet Basic Auth"]', 0, 2, 'Easy'],
+      ['lms-q-2', 'General Aptitude', 'Under the Digital Personal Data Protection (DPDP) Act, 2023, how should biometric audit records be preserved during offboarding?', '["Hard delete without logs","Soft-delete with immutable UUID audit trail","Store raw passwords in plain text","Export to public spreadsheets"]', 1, 2, 'Medium'],
+      ['lms-q-3', 'Embedded Engineer', 'In PoE-powered FT3xx facial biometric terminals, which feature prevents photo or video replay spoofing at the gate?', '["Static JPEG capture","Dual-Lens IR + RGB Active Liveness Detection","Increasing screen brightness","Manual guard override only"]', 1, 2, 'Medium'],
+      ['lms-q-4', 'Software Engineer', 'Which status code is returned when an authenticated user lacks role permission for an admin endpoint?', '["200 OK","302 Found","403 Forbidden","502 Bad Gateway"]', 2, 1, 'Easy'],
+      ['lms-q-5', 'Sales Executive', 'How many regional support hubs and active enterprise sites does STJ Electronics operate across India?', '["5 hubs · 500 sites","12 hubs · 3,000 sites","50+ regional hubs · 30,000+ active sites","Online email only"]', 2, 1, 'Easy'],
+    ] as const;
+    for (const [id, profile, question, optionsJson, correctIndex, marks, difficulty] of starterQs) {
+      insQ.run(id, profile, question, optionsJson, correctIndex, marks, difficulty, now, now);
+    }
+  }
+
+  // Seed starter trainings if empty
+  const trCount = db.prepare(`SELECT COUNT(*) AS cnt FROM trainings`).get() as { cnt: number };
+  if (Number(trCount?.cnt ?? 0) === 0) {
+    const insTr = db.prepare(
+      `INSERT OR IGNORE INTO trainings (id, title, category, description, agenda, prerequisites, trainer, mode, duration_hours, scheduled_date, scheduled_time, venue, seats, is_active, is_published, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`
+    );
+    insTr.run('tr-zta-biometrics', 'Zero-Trust Biometric Deployment & mTLS Workshop', 'technical', 'Hands-on provisioning of FT2xx/FT3xx & 88xx/89xx terminals with hardware root-of-trust certificates and API 3.0 push telemetry.', '1. Reader hardware setup\n2. mTLS certificate enrolment\n3. Live attendance webhook debugging', 'Basic networking & TCP/IP fundamentals', 'STJ Embedded R&D Team', 'Hybrid', 4, '2026-12-28', '10:30 AM IST', 'Okhla Phase-2 Lab + Teams', 40, now, now);
+    insTr.run('tr-savor-hrms', 'SAVOR ONE HRMS Hire-to-Retire Administration', 'product', 'End-to-end configuration of Time Office, Contract Labour (CLMS), Payroll statutory rules, and Trusight BI dashboards.', '1. Shift & Roster Policies\n2. CLMS Contractor Compliance\n3. Statutory PF/ESI/TDS Payroll Runs', 'HR or Payroll Operations exposure', 'SAVOR Enterprise Consulting', 'Online', 3, '2026-12-30', '02:00 PM IST', 'Microsoft Teams Live', 60, now, now);
+    insTr.run('tr-dpdp-audit', 'DPDP Act 2023 Compliance & Forensic Governance', 'compliance', 'Managing explicit biometric consent, soft-delete UUID audit ledgers, and SIEM syslog forwarding in SAVIOR ZTA.', '1. DPDP Consent Workflows\n2. SIEM Syslog Integration\n3. Audit Log Verification', 'None', 'STJ InfoSec Lead', 'Online', 2, '2027-01-05', '11:30 AM IST', 'SAVIOR Virtual Classroom', 100, now, now);
+  }
+
+  // Seed vendor master addresses & services if empty
+  const vaCount = db.prepare(`SELECT COUNT(*) AS cnt FROM vendor_master_addresses`).get() as { cnt: number };
+  if (Number(vaCount?.cnt ?? 0) === 0) {
+    const insAddr = db.prepare(`INSERT OR IGNORE INTO vendor_master_addresses (id, label, address_line, city, state, country, pincode) VALUES (?, ?, ?, ?, ?, 'India', ?)`);
+    insAddr.run('addr-okhla-hq', 'STJ Electronics HQ — Okhla Phase-2 (New Delhi)', 'X-51, Okhla Industrial Area Phase-2', 'New Delhi', 'Delhi (NCT)', '110020');
+    insAddr.run('addr-mumbai-hub', 'STJ Regional Hub — Mumbai (Andheri East)', 'Unit 402, Technopolis Knowledge Park, Mahakali Caves Rd', 'Mumbai', 'Maharashtra', '400093');
+    insAddr.run('addr-blr-hub', 'STJ Regional Hub — Bengaluru (Electronic City)', 'Plot 18, Phase 1, Electronic City', 'Bengaluru', 'Karnataka', '560100');
+    insAddr.run('addr-chennai-hub', 'STJ Regional Hub — Chennai (Guindy)', 'No. 24, SIDCO Industrial Estate, Guindy', 'Chennai', 'Tamil Nadu', '600032');
+    insAddr.run('addr-pune-hub', 'STJ Regional Hub — Pune (Pimpri-Chinchwad)', 'Sector 7, Bhosari MIDC', 'Pune', 'Maharashtra', '411026');
+  }
+
+  const vsCount = db.prepare(`SELECT COUNT(*) AS cnt FROM vendor_master_services`).get() as { cnt: number };
+  if (Number(vsCount?.cnt ?? 0) === 0) {
+    const insSvc = db.prepare(`INSERT OR IGNORE INTO vendor_master_services (id, label, code, description) VALUES (?, ?, ?, ?)`);
+    insSvc.run('svc-pcb-ems', 'PCB Fabrication & SMT Electronics Assembly', 'EMS_PCB', 'Multilayer PCB manufacturing, SMT pick-and-place, and AOI testing');
+    insSvc.run('svc-enclosure', 'Sheet Metal & IP65 Enclosure Fabrication', 'ENC_IP65', 'CNC metallic / polycarbonate biometric housing and turnstile fabrication');
+    insSvc.run('svc-rfid-cards', 'MIFARE DESFire Smart Cards & RFID Consumables', 'RFID_CARD', '13.56 MHz encrypted smart cards, lanyards, and thermal printing');
+    insSvc.run('svc-logistics', 'Pan-India Logistics & Warehousing', 'LOGISTICS', 'Express industrial freight and regional spare-parts distribution');
+    insSvc.run('svc-field-amc', 'Authorized Regional Installation & Cabling', 'FIELD_AMC', 'Turnstile civil work, CAT6 structured cabling, and site commissioning');
+  }
+})();
+
+/* --- Roles Repository --- */
+export interface DbRole {
+  id: string;
+  code: string;
+  label: string;
+  description: string;
+  isSystem: boolean;
+  isActive: boolean;
+  userCount: number;
+  tenantId: string;
+  createdId: string;
+  updatedId: string;
+  createdDate: string;
+  updatedDate: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function listRoles(tenantId = DEFAULT_TENANT_ID): DbRole[] {
+  const rows = db.prepare(
+    `SELECT r.*, (SELECT COUNT(*) FROM users u WHERE lower(u.role) = lower(r.code)) AS user_count
+     FROM roles r
+     WHERE r.deleted_at IS NULL AND r.tenant_id = ?
+     ORDER BY r.is_system DESC, r.code ASC`
+  ).all(tenantId) as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    id: String(r.id),
+    code: String(r.code),
+    label: String(r.label),
+    description: String(r.description ?? ''),
+    isSystem: Number(r.is_system) === 1,
+    isActive: Number(r.is_active) === 1,
+    userCount: Number(r.user_count ?? 0),
+    tenantId: String(r.tenant_id ?? tenantId),
+    createdId: String(r.created_id ?? 'system'),
+    updatedId: String(r.updated_id ?? 'system'),
+    createdDate: String(r.created_date ?? r.created_at),
+    updatedDate: String(r.updated_date ?? r.updated_at),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+
+export function findRoleByCodeOrId(key: string): DbRole | null {
+  const row = db.prepare(
+    `SELECT r.*, (SELECT COUNT(*) FROM users u WHERE lower(u.role) = lower(r.code)) AS user_count
+     FROM roles r WHERE r.deleted_at IS NULL AND (r.id = ? OR lower(r.code) = lower(?))`
+  ).get(key, key) as Record<string, unknown> | undefined;
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    code: String(row.code),
+    label: String(row.label),
+    description: String(row.description ?? ''),
+    isSystem: Number(row.is_system) === 1,
+    isActive: Number(row.is_active) === 1,
+    userCount: Number(row.user_count ?? 0),
+    tenantId: String(row.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(row.created_id ?? 'system'),
+    updatedId: String(row.updated_id ?? 'system'),
+    createdDate: String(row.created_date ?? row.created_at),
+    updatedDate: String(row.updated_date ?? row.updated_at),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+  };
+}
+
+export function createRoleRecord(input: { code: string; label: string; description: string; actorId: string }): DbRole {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const code = input.code.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '');
+  db.prepare(
+    `INSERT INTO roles (id, code, label, description, is_system, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+     VALUES (?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, code, input.label.trim(), input.description.trim(), DEFAULT_TENANT_ID, input.actorId, input.actorId, now, now, now, now);
+  return findRoleByCodeOrId(id)!;
+}
+
+export function updateRoleRecord(id: string, input: { label?: string; description?: string; isActive?: boolean; actorId: string }): DbRole | null {
+  const existing = findRoleByCodeOrId(id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE roles SET label = ?, description = ?, is_active = ?, updated_id = ?, updated_date = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    input.label?.trim() || existing.label,
+    input.description?.trim() ?? existing.description,
+    input.isActive === undefined ? (existing.isActive ? 1 : 0) : (input.isActive ? 1 : 0),
+    input.actorId,
+    now,
+    now,
+    id
+  );
+  return findRoleByCodeOrId(id);
+}
+
+export function softDeleteRoleRecord(id: string): boolean {
+  const now = new Date().toISOString();
+  const r = db.prepare(`UPDATE roles SET deleted_at = ?, is_active = 0 WHERE id = ? AND is_system = 0`).run(now, id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+/* --- Custom Fields Repository --- */
+export interface DbCustomFieldDef {
+  id: string;
+  label: string;
+  key: string;
+  type: string;
+  required: boolean;
+  options: string[];
+  placeholder: string;
+  sortOrder: number;
+  isActive: boolean;
+  target: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+function mapCustomFieldRow(r: Record<string, unknown>): DbCustomFieldDef {
+  let options: string[] = [];
+  try {
+    const parsed = JSON.parse(String(r.options_json || '[]'));
+    if (Array.isArray(parsed)) options = parsed.map(String);
+  } catch { /* ignore */ }
+  return {
+    id: String(r.id),
+    label: String(r.label),
+    key: String(r.key),
+    type: String(r.type),
+    required: Number(r.required) === 1,
+    options,
+    placeholder: String(r.placeholder ?? ''),
+    sortOrder: Number(r.sort_order ?? 10),
+    isActive: Number(r.is_active) === 1,
+    target: String(r.target ?? ''),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  };
+}
+
+export function listCustomFields(target?: string, includeInactive = true): DbCustomFieldDef[] {
+  const clauses = [`deleted_at IS NULL`];
+  const params: (string | number)[] = [];
+  if (target) {
+    clauses.push(`target = ?`);
+    params.push(target);
+  }
+  if (!includeInactive) {
+    clauses.push(`is_active = 1`);
+  }
+  const rows = db.prepare(
+    `SELECT * FROM custom_field_defs WHERE ${clauses.join(' AND ')} ORDER BY sort_order ASC, created_at ASC`
+  ).all(...params) as Array<Record<string, unknown>>;
+  return rows.map(mapCustomFieldRow);
+}
+
+export function createCustomFieldDef(input: {
+  label: string;
+  key: string;
+  type: string;
+  required?: boolean;
+  options?: string[];
+  placeholder?: string;
+  sortOrder?: number;
+  isActive?: boolean;
+  target: string;
+}): DbCustomFieldDef {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO custom_field_defs (id, label, key, type, required, options_json, placeholder, sort_order, is_active, target, tenant_id, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.label.trim(),
+    input.key.trim(),
+    input.type.trim(),
+    input.required ? 1 : 0,
+    JSON.stringify(input.options ?? []),
+    (input.placeholder ?? '').trim(),
+    Number.isFinite(input.sortOrder) ? Number(input.sortOrder) : 10,
+    input.isActive === false ? 0 : 1,
+    input.target.trim(),
+    DEFAULT_TENANT_ID,
+    now,
+    now
+  );
+  const row = db.prepare(`SELECT * FROM custom_field_defs WHERE id = ?`).get(id) as Record<string, unknown>;
+  return mapCustomFieldRow(row);
+}
+
+export function updateCustomFieldDef(
+  id: string,
+  input: Partial<{
+    label: string;
+    key: string;
+    type: string;
+    required: boolean;
+    options: string[];
+    placeholder: string;
+    sortOrder: number;
+    isActive: boolean;
+    target: string;
+  }>
+): DbCustomFieldDef | null {
+  const existing = db.prepare(`SELECT * FROM custom_field_defs WHERE id = ? AND deleted_at IS NULL`).get(id) as Record<string, unknown> | undefined;
+  if (!existing) return null;
+  const cur = mapCustomFieldRow(existing);
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE custom_field_defs SET label = ?, key = ?, type = ?, required = ?, options_json = ?, placeholder = ?, sort_order = ?, is_active = ?, target = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    input.label?.trim() ?? cur.label,
+    input.key?.trim() ?? cur.key,
+    input.type?.trim() ?? cur.type,
+    input.required === undefined ? (cur.required ? 1 : 0) : (input.required ? 1 : 0),
+    JSON.stringify(input.options ?? cur.options),
+    input.placeholder?.trim() ?? cur.placeholder,
+    input.sortOrder ?? cur.sortOrder,
+    input.isActive === undefined ? (cur.isActive ? 1 : 0) : (input.isActive ? 1 : 0),
+    input.target?.trim() ?? cur.target,
+    now,
+    id
+  );
+  const row = db.prepare(`SELECT * FROM custom_field_defs WHERE id = ?`).get(id) as Record<string, unknown>;
+  return mapCustomFieldRow(row);
+}
+
+export function softDeleteCustomFieldDef(id: string): boolean {
+  const r = db.prepare(`UPDATE custom_field_defs SET deleted_at = ?, is_active = 0 WHERE id = ?`).run(new Date().toISOString(), id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function upsertCustomFieldValues(target: string, recordId: string, values: Record<string, unknown>, actorId: string): void {
+  const now = new Date().toISOString();
+  const existing = db.prepare(`SELECT id FROM custom_field_values WHERE target = ? AND record_id = ?`).get(target, recordId) as { id: string } | undefined;
+  if (existing) {
+    db.prepare(`UPDATE custom_field_values SET values_json = ?, updated_at = ? WHERE id = ?`).run(JSON.stringify(values), now, existing.id);
+  } else {
+    db.prepare(`INSERT INTO custom_field_values (id, target, record_id, values_json, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(crypto.randomUUID(), target, recordId, JSON.stringify(values), actorId, now, now);
+  }
+}
+
+export function listCustomFieldValues(target: string, recordId?: string): Array<{ id: string; target: string; recordId: string; values: Record<string, unknown>; updatedAt: string }> {
+  const rows = recordId
+    ? db.prepare(`SELECT * FROM custom_field_values WHERE target = ? AND record_id = ?`).all(target, recordId)
+    : db.prepare(`SELECT * FROM custom_field_values WHERE target = ?`).all(target);
+  return (rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    target: String(r.target),
+    recordId: String(r.record_id),
+    values: (() => { try { return JSON.parse(String(r.values_json || '{}')); } catch { return {}; } })(),
+    updatedAt: String(r.updated_at),
+  }));
+}
+
+/* --- KPI Repository --- */
+export function listKpiMetrics(includeInactive = false) {
+  const sql = includeInactive
+    ? `SELECT * FROM kpi_metrics WHERE deleted_at IS NULL ORDER BY created_at DESC`
+    : `SELECT * FROM kpi_metrics WHERE deleted_at IS NULL AND is_active = 1 ORDER BY created_at DESC`;
+  return (db.prepare(sql).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    code: String(r.code),
+    name: String(r.name),
+    description: String(r.description ?? ''),
+    formula: String(r.formula ?? ''),
+    targetType: String(r.target_type ?? 'higher_is_better'),
+    unit: String(r.unit ?? '%'),
+    isActive: Number(r.is_active) === 1,
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    updatedId: String(r.updated_id ?? 'system'),
+    createdDate: String(r.created_date),
+    updatedDate: String(r.updated_date),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+    deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+  }));
+}
+
+export function createKpiMetric(input: {
+  code: string;
+  name: string;
+  description?: string;
+  formula?: string;
+  targetType?: string;
+  unit?: string;
+  isActive?: boolean;
+  actorId: string;
+}) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO kpi_metrics (id, code, name, description, formula, target_type, unit, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.code.trim().toLowerCase(),
+    input.name.trim(),
+    (input.description ?? '').trim(),
+    (input.formula ?? '').trim(),
+    (input.targetType ?? 'higher_is_better').trim(),
+    (input.unit ?? '%').trim(),
+    input.isActive === false ? 0 : 1,
+    DEFAULT_TENANT_ID,
+    input.actorId,
+    input.actorId,
+    now,
+    now,
+    now,
+    now
+  );
+  return listKpiMetrics(true).find((m) => m.id === id)!;
+}
+
+export function updateKpiMetric(id: string, input: Record<string, unknown>, actorId: string) {
+  const existing = listKpiMetrics(true).find((m) => m.id === id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE kpi_metrics SET name = ?, description = ?, formula = ?, target_type = ?, unit = ?, is_active = ?, updated_id = ?, updated_date = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    typeof input.name === 'string' ? input.name.trim() : existing.name,
+    typeof input.description === 'string' ? input.description.trim() : existing.description,
+    typeof input.formula === 'string' ? input.formula.trim() : existing.formula,
+    typeof input.targetType === 'string' ? input.targetType.trim() : existing.targetType,
+    typeof input.unit === 'string' ? input.unit.trim() : existing.unit,
+    typeof input.isActive === 'boolean' ? (input.isActive ? 1 : 0) : (existing.isActive ? 1 : 0),
+    actorId,
+    now,
+    now,
+    id
+  );
+  return listKpiMetrics(true).find((m) => m.id === id)!;
+}
+
+export function softDeleteKpiMetric(id: string): boolean {
+  const r = db.prepare(`UPDATE kpi_metrics SET deleted_at = ?, is_active = 0 WHERE id = ?`).run(new Date().toISOString(), id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function listKpiTargets(metricId?: string) {
+  const rows = metricId
+    ? db.prepare(`SELECT * FROM kpi_targets WHERE metric_id = ? ORDER BY created_date DESC`).all(metricId)
+    : db.prepare(`SELECT * FROM kpi_targets ORDER BY created_date DESC`).all();
+  return (rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    metricId: String(r.metric_id),
+    period: String(r.period),
+    targetValue: Number(r.target_value),
+    actualValue: Number(r.actual_value),
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    createdDate: String(r.created_date),
+  }));
+}
+
+export function createKpiTarget(input: { metricId: string; period: string; targetValue: number; actualValue?: number; actorId: string }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO kpi_targets (id, metric_id, period, target_value, actual_value, tenant_id, created_id, created_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.metricId, input.period, Number(input.targetValue) || 0, Number(input.actualValue) || 0, DEFAULT_TENANT_ID, input.actorId, now);
+  return listKpiTargets().find((t) => t.id === id)!;
+}
+
+export function updateKpiTarget(id: string, input: { period?: string; targetValue?: number; actualValue?: number }) {
+  const existing = listKpiTargets().find((t) => t.id === id);
+  if (!existing) return null;
+  db.prepare(`UPDATE kpi_targets SET period = ?, target_value = ?, actual_value = ? WHERE id = ?`)
+    .run(input.period ?? existing.period, input.targetValue ?? existing.targetValue, input.actualValue ?? existing.actualValue, id);
+  return listKpiTargets().find((t) => t.id === id)!;
+}
+
+export function listKpiResults(metricId?: string, period?: string) {
+  const clauses: string[] = [];
+  const params: string[] = [];
+  if (metricId) { clauses.push('metric_id = ?'); params.push(metricId); }
+  if (period) { clauses.push('period = ?'); params.push(period); }
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
+  const rows = db.prepare(`SELECT * FROM kpi_results ${where} ORDER BY created_date DESC`).all(...params) as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    id: String(r.id),
+    metricId: String(r.metric_id),
+    period: String(r.period),
+    achievedValue: Number(r.achieved_value),
+    targetValue: Number(r.target_value),
+    achievementPercent: Number(r.achievement_percent),
+    status: String(r.status),
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    createdDate: String(r.created_date),
+  }));
+}
+
+export function createKpiResult(input: { metricId: string; period: string; achievedValue: number; targetValue: number; status?: string; actorId: string }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const targetVal = Number(input.targetValue) || 1;
+  const achievedVal = Number(input.achievedValue) || 0;
+  const pct = Math.round((achievedVal / targetVal) * 1000) / 10;
+  const status = input.status || (pct >= 100 ? 'achieved' : pct >= 85 ? 'on_track' : pct >= 60 ? 'at_risk' : 'off_track');
+  db.prepare(
+    `INSERT INTO kpi_results (id, metric_id, period, achieved_value, target_value, achievement_percent, status, tenant_id, created_id, created_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.metricId, input.period, achievedVal, targetVal, pct, status, DEFAULT_TENANT_ID, input.actorId, now);
+  return listKpiResults().find((x) => x.id === id)!;
+}
+
+/* --- Salary Repository --- */
+export function listSalaryStructures(includeInactive = false) {
+  const sql = includeInactive
+    ? `SELECT * FROM salary_structures WHERE deleted_at IS NULL ORDER BY created_at DESC`
+    : `SELECT * FROM salary_structures WHERE deleted_at IS NULL AND is_active = 1 ORDER BY created_at DESC`;
+  return (db.prepare(sql).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    code: String(r.code),
+    name: String(r.name),
+    description: String(r.description ?? ''),
+    basicSalary: Number(r.basic_salary ?? 0),
+    currency: String(r.currency ?? 'INR'),
+    isActive: Number(r.is_active) === 1,
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    updatedId: String(r.updated_id ?? 'system'),
+    createdDate: String(r.created_date),
+    updatedDate: String(r.updated_date),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+    deletedAt: r.deleted_at ? String(r.deleted_at) : null,
+  }));
+}
+
+export function createSalaryStructure(input: { code: string; name: string; description?: string; basicSalary: number; currency?: string; isActive?: boolean; actorId: string }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO salary_structures (id, code, name, description, basic_salary, currency, is_active, tenant_id, created_id, updated_id, created_date, updated_date, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.code.trim().toLowerCase(),
+    input.name.trim(),
+    (input.description ?? '').trim(),
+    Number(input.basicSalary) || 0,
+    (input.currency ?? 'INR').trim().toUpperCase(),
+    input.isActive === false ? 0 : 1,
+    DEFAULT_TENANT_ID,
+    input.actorId,
+    input.actorId,
+    now,
+    now,
+    now,
+    now
+  );
+  return listSalaryStructures(true).find((s) => s.id === id)!;
+}
+
+export function updateSalaryStructure(id: string, input: Record<string, unknown>, actorId: string) {
+  const existing = listSalaryStructures(true).find((s) => s.id === id);
+  if (!existing) return null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE salary_structures SET name = ?, description = ?, basic_salary = ?, currency = ?, is_active = ?, updated_id = ?, updated_date = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    typeof input.name === 'string' ? input.name.trim() : existing.name,
+    typeof input.description === 'string' ? input.description.trim() : existing.description,
+    input.basicSalary !== undefined ? Number(input.basicSalary) : existing.basicSalary,
+    typeof input.currency === 'string' ? input.currency.trim().toUpperCase() : existing.currency,
+    typeof input.isActive === 'boolean' ? (input.isActive ? 1 : 0) : (existing.isActive ? 1 : 0),
+    actorId,
+    now,
+    now,
+    id
+  );
+  return listSalaryStructures(true).find((s) => s.id === id)!;
+}
+
+export function softDeleteSalaryStructure(id: string): boolean {
+  const r = db.prepare(`UPDATE salary_structures SET deleted_at = ?, is_active = 0 WHERE id = ?`).run(new Date().toISOString(), id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function listSalaryComponents(structureId: string) {
+  return (db.prepare(`SELECT * FROM salary_components WHERE structure_id = ? ORDER BY created_date ASC`).all(structureId) as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    structureId: String(r.structure_id),
+    componentType: String(r.component_type),
+    componentName: String(r.component_name),
+    amountType: String(r.amount_type),
+    value: Number(r.value),
+    isActive: Number(r.is_active) === 1,
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    createdDate: String(r.created_date),
+  }));
+}
+
+export function createSalaryComponent(input: { structureId: string; componentType: string; componentName: string; amountType: string; value: number; isActive?: boolean; actorId: string }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO salary_components (id, structure_id, component_type, component_name, amount_type, value, is_active, tenant_id, created_id, created_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.structureId, input.componentType, input.componentName.trim(), input.amountType, Number(input.value) || 0, input.isActive === false ? 0 : 1, DEFAULT_TENANT_ID, input.actorId, now);
+  return listSalaryComponents(input.structureId).find((c) => c.id === id)!;
+}
+
+export function deleteSalaryComponent(id: string): boolean {
+  const r = db.prepare(`DELETE FROM salary_components WHERE id = ?`).run(id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function listPayrollRuns() {
+  return (db.prepare(`SELECT * FROM payroll_runs ORDER BY created_date DESC`).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    period: String(r.period),
+    status: String(r.status),
+    totalGross: Number(r.total_gross),
+    totalDeductions: Number(r.total_deductions),
+    totalNet: Number(r.total_net),
+    employeeCount: Number(r.employee_count),
+    tenantId: String(r.tenant_id ?? DEFAULT_TENANT_ID),
+    createdId: String(r.created_id ?? 'system'),
+    createdDate: String(r.created_date),
+  }));
+}
+
+export function createPayrollRun(input: { period: string; status?: string; totalGross: number; totalDeductions: number; totalNet?: number; employeeCount: number; actorId: string }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  const gross = Number(input.totalGross) || 0;
+  const ded = Number(input.totalDeductions) || 0;
+  const net = input.totalNet !== undefined ? Number(input.totalNet) : Math.max(0, gross - ded);
+  db.prepare(
+    `INSERT INTO payroll_runs (id, period, status, total_gross, total_deductions, total_net, employee_count, tenant_id, created_id, created_date)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.period.trim(), input.status || 'completed', gross, ded, net, Number(input.employeeCount) || 0, DEFAULT_TENANT_ID, input.actorId, now);
+  return listPayrollRuns().find((p) => p.id === id)!;
+}
+
+/* --- Recruitment Extensions --- */
+export function updateCandidateApplicationStatus(id: string, status: string, hrNotes?: string): DbCandidateApplication | null {
+  const existing = findCandidateApplicationById(id);
+  if (!existing) return null;
+  if (hrNotes !== undefined) {
+    db.prepare(`UPDATE candidate_applications SET status = ?, hr_notes = ? WHERE id = ?`).run(status, hrNotes, id);
+  } else {
+    db.prepare(`UPDATE candidate_applications SET status = ? WHERE id = ?`).run(status, id);
+  }
+  return findCandidateApplicationById(id);
+}
+
+export function listRecruitmentInterviews() {
+  return (db.prepare(`SELECT * FROM recruitment_interviews ORDER BY created_at DESC`).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    applicationId: String(r.application_id),
+    candidateName: String(r.candidate_name),
+    roleTitle: String(r.role_title),
+    round: String(r.round),
+    interviewDate: String(r.interview_date),
+    interviewTime: String(r.interview_time),
+    interviewMode: String(r.interview_mode),
+    venue: String(r.venue),
+    notes: String(r.notes),
+    status: String(r.status),
+    createdAt: String(r.created_at),
+  }));
+}
+
+export function createRecruitmentInterview(input: {
+  applicationId: string;
+  candidateName: string;
+  roleTitle: string;
+  round: string;
+  interviewDate: string;
+  interviewTime: string;
+  interviewMode: string;
+  venue: string;
+  notes: string;
+  createdBy: string;
+}) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO recruitment_interviews (id, application_id, candidate_name, role_title, round, interview_date, interview_time, interview_mode, venue, notes, status, created_by, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?)`
+  ).run(id, input.applicationId, input.candidateName, input.roleTitle, input.round, input.interviewDate, input.interviewTime, input.interviewMode, input.venue, input.notes, input.createdBy, now);
+  return listRecruitmentInterviews().find((i) => i.id === id)!;
+}
+
+function mapOfferRow(r: Record<string, unknown>) {
+  let terms: string[] = [];
+  try {
+    const parsed = JSON.parse(String(r.terms_json || '[]'));
+    if (Array.isArray(parsed)) terms = parsed.map(String);
+  } catch { /* ignore */ }
+  return {
+    id: String(r.id),
+    applicationId: String(r.application_id),
+    candidateName: String(r.candidate_name),
+    candidateEmail: String(r.candidate_email),
+    roleTitle: String(r.role_title || r.position_title),
+    positionTitle: String(r.position_title),
+    department: String(r.department),
+    location: String(r.location),
+    joiningDate: String(r.joining_date),
+    offerValidUntil: String(r.offer_valid_until),
+    ctcAnnual: String(r.ctc_annual),
+    monthlyCtc: String(r.monthly_ctc),
+    status: String(r.status),
+    terms,
+    issuedAt: String(r.issued_at),
+    hrName: String(r.hr_name),
+    hrEmail: String(r.hr_email),
+    confirmedAt: r.confirmed_at ? String(r.confirmed_at) : null,
+  };
+}
+
+export function listRecruitmentOffers() {
+  return (db.prepare(`SELECT * FROM recruitment_offers ORDER BY created_at DESC`).all() as Array<Record<string, unknown>>).map(mapOfferRow);
+}
+
+export function findOfferForCandidate(email: string, userId?: string) {
+  const normalized = email.trim().toLowerCase();
+  const row = db.prepare(`SELECT * FROM recruitment_offers WHERE lower(candidate_email) = ? ORDER BY created_at DESC LIMIT 1`).get(normalized) as Record<string, unknown> | undefined;
+  if (row) return mapOfferRow(row);
+  if (userId) {
+    const app = listCandidateApplicationsByUserId(userId)[0];
+    if (app) {
+      const appRow = db.prepare(`SELECT * FROM recruitment_offers WHERE application_id = ? ORDER BY created_at DESC LIMIT 1`).get(app.id) as Record<string, unknown> | undefined;
+      if (appRow) return mapOfferRow(appRow);
+    }
+  }
+  return null;
+}
+
+export function createRecruitmentOffer(input: {
+  applicationId: string;
+  candidateName: string;
+  candidateEmail: string;
+  roleTitle?: string;
+  positionTitle: string;
+  department: string;
+  location: string;
+  joiningDate: string;
+  offerValidUntil: string;
+  ctcAnnual: string;
+  monthlyCtc: string;
+  terms: string[];
+  hrName: string;
+  hrEmail: string;
+}) {
+  const id = `OFF-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO recruitment_offers (id, application_id, candidate_name, candidate_email, role_title, position_title, department, location, joining_date, offer_valid_until, ctc_annual, monthly_ctc, status, terms_json, issued_at, hr_name, hr_email, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?, ?, ?, ?, ?)`
+  ).run(
+    id,
+    input.applicationId,
+    input.candidateName,
+    input.candidateEmail.trim().toLowerCase(),
+    input.roleTitle || input.positionTitle,
+    input.positionTitle,
+    input.department,
+    input.location,
+    input.joiningDate,
+    input.offerValidUntil,
+    input.ctcAnnual,
+    input.monthlyCtc,
+    JSON.stringify(input.terms ?? []),
+    now,
+    input.hrName,
+    input.hrEmail,
+    now,
+    now
+  );
+  db.prepare(`UPDATE candidate_applications SET status = 'offer_generated' WHERE id = ?`).run(input.applicationId);
+  return listRecruitmentOffers().find((o) => o.id === id)!;
+}
+
+export function confirmRecruitmentOffer(input: {
+  offerId?: string | null;
+  email: string;
+  fullName: string;
+  phone: string;
+  idType: string;
+  idNumber: string;
+  joiningDate: string;
+  noticePeriod?: string;
+  signatureName?: string;
+  acceptedTerms?: boolean;
+  startDateConfirmed?: boolean;
+  notes?: string;
+}) {
+  const now = new Date().toISOString();
+  const target = input.offerId
+    ? (db.prepare(`SELECT * FROM recruitment_offers WHERE id = ?`).get(input.offerId) as Record<string, unknown> | undefined)
+    : (db.prepare(`SELECT * FROM recruitment_offers WHERE lower(candidate_email) = ? ORDER BY created_at DESC LIMIT 1`).get(input.email.trim().toLowerCase()) as Record<string, unknown> | undefined);
+  if (!target) {
+    const id = `OFF-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    db.prepare(
+      `INSERT INTO recruitment_offers (id, application_id, candidate_name, candidate_email, role_title, position_title, department, location, joining_date, status, issued_at, confirmed_at, candidate_phone, id_type, id_number, notice_period, signature_name, accepted_terms, start_date_confirmed, notes, created_at, updated_at)
+       VALUES (?, '', ?, ?, 'Enterprise Role', 'Enterprise Role', 'STJ Electronics', 'New Delhi', ?, 'accepted', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, input.fullName, input.email.trim().toLowerCase(), input.joiningDate, now, now, input.phone, input.idType, input.idNumber, input.noticePeriod ?? '', input.signatureName ?? input.fullName, input.acceptedTerms ? 1 : 0, input.startDateConfirmed ? 1 : 0, input.notes ?? '', now, now);
+    return listRecruitmentOffers().find((o) => o.id === id)!;
+  }
+  const offerId = String(target.id);
+  db.prepare(
+    `UPDATE recruitment_offers SET status = 'accepted', confirmed_at = ?, candidate_phone = ?, id_type = ?, id_number = ?, joining_date = ?, notice_period = ?, signature_name = ?, accepted_terms = ?, start_date_confirmed = ?, notes = ?, updated_at = ? WHERE id = ?`
+  ).run(now, input.phone, input.idType, input.idNumber, input.joiningDate, input.noticePeriod ?? '', input.signatureName ?? '', input.acceptedTerms ? 1 : 0, input.startDateConfirmed ? 1 : 0, input.notes ?? '', now, offerId);
+  return listRecruitmentOffers().find((o) => o.id === offerId)!;
+}
+
+export function upsertCandidateDossier(input: {
+  applicationId: string;
+  userId: string;
+  education: unknown[];
+  pan: unknown;
+  dl: unknown;
+  photo: unknown;
+  cheque: unknown;
+  bank: unknown;
+}) {
+  const now = new Date().toISOString();
+  const existing = db.prepare(`SELECT id FROM recruitment_candidate_dossiers WHERE application_id = ?`).get(input.applicationId) as { id: string } | undefined;
+  const id = existing?.id || crypto.randomUUID();
+  if (existing) {
+    db.prepare(
+      `UPDATE recruitment_candidate_dossiers SET user_id = ?, education_json = ?, pan_json = ?, dl_json = ?, photo_json = ?, cheque_json = ?, bank_json = ?, updated_at = ? WHERE id = ?`
+    ).run(input.userId, JSON.stringify(input.education ?? []), JSON.stringify(input.pan ?? null), JSON.stringify(input.dl ?? null), JSON.stringify(input.photo ?? null), JSON.stringify(input.cheque ?? null), JSON.stringify(input.bank ?? {}), now, id);
+  } else {
+    db.prepare(
+      `INSERT INTO recruitment_candidate_dossiers (id, application_id, user_id, education_json, pan_json, dl_json, photo_json, cheque_json, bank_json, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(id, input.applicationId, input.userId, JSON.stringify(input.education ?? []), JSON.stringify(input.pan ?? null), JSON.stringify(input.dl ?? null), JSON.stringify(input.photo ?? null), JSON.stringify(input.cheque ?? null), JSON.stringify(input.bank ?? {}), now);
+  }
+  return { id, applicationId: input.applicationId, updatedAt: now };
+}
+
+export function createInterviewPassRecord(input: {
+  applicationId: string;
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  payload: Record<string, unknown>;
+}) {
+  const id = `IPASS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO recruitment_interview_passes (id, application_id, user_id, full_name, email, phone, payload_json, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'issued', ?)`
+  ).run(id, input.applicationId, input.userId, input.fullName, input.email, input.phone, JSON.stringify(input.payload), now);
+  return { id, uuid: id, applicationId: input.applicationId, fullName: input.fullName, email: input.email, status: 'issued', createdAt: now };
+}
+
+export function createRecruitmentResignationRecord(input: {
+  userId: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  employeeId: string;
+  reason: string;
+  reasonDetails: string;
+  lastWorkingDay: string;
+  handoverContact: string;
+  declaration: boolean;
+}) {
+  const id = `RES-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO recruitment_resignations (id, user_id, full_name, email, phone, employee_id, reason, reason_details, last_working_day, handover_contact, declaration, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'submitted', ?)`
+  ).run(id, input.userId, input.fullName, input.email, input.phone, input.employeeId, input.reason, input.reasonDetails, input.lastWorkingDay, input.handoverContact, input.declaration ? 1 : 0, now);
+  return { id, fullName: input.fullName, email: input.email, lastWorkingDay: input.lastWorkingDay, status: 'submitted', createdAt: now };
+}
+
+/* --- LMS Repository --- */
+export function listLmsQuestions(activeOnly = false) {
+  const sql = activeOnly ? `SELECT * FROM lms_questions WHERE is_active = 1 ORDER BY created_at DESC` : `SELECT * FROM lms_questions ORDER BY created_at DESC`;
+  return (db.prepare(sql).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    profile: String(r.profile),
+    question: String(r.question),
+    options: (() => { try { return JSON.parse(String(r.options_json || '[]')); } catch { return []; } })() as string[],
+    correctIndex: Number(r.correct_index ?? 0),
+    marks: Number(r.marks ?? 1),
+    difficulty: String(r.difficulty ?? 'Medium'),
+    isActive: Number(r.is_active) === 1,
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+  }));
+}
+
+export function createLmsQuestion(input: { profile: string; question: string; options: string[]; correctIndex: number; marks: number; difficulty: string; isActive?: boolean }) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO lms_questions (id, profile, question, options_json, correct_index, marks, difficulty, is_active, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.profile.trim(), input.question.trim(), JSON.stringify(input.options), Number(input.correctIndex) || 0, Math.max(1, Number(input.marks) || 1), input.difficulty || 'Medium', input.isActive === false ? 0 : 1, now, now);
+  return listLmsQuestions().find((q) => q.id === id)!;
+}
+
+export function updateLmsQuestion(id: string, input: Partial<{ profile: string; question: string; options: string[]; correctIndex: number; marks: number; difficulty: string; isActive: boolean }>) {
+  const cur = listLmsQuestions().find((q) => q.id === id);
+  if (!cur) return null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE lms_questions SET profile = ?, question = ?, options_json = ?, correct_index = ?, marks = ?, difficulty = ?, is_active = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    input.profile?.trim() ?? cur.profile,
+    input.question?.trim() ?? cur.question,
+    JSON.stringify(input.options ?? cur.options),
+    input.correctIndex ?? cur.correctIndex,
+    input.marks ?? cur.marks,
+    input.difficulty ?? cur.difficulty,
+    input.isActive === undefined ? (cur.isActive ? 1 : 0) : (input.isActive ? 1 : 0),
+    now,
+    id
+  );
+  return listLmsQuestions().find((q) => q.id === id)!;
+}
+
+export function deleteLmsQuestion(id: string): boolean {
+  const r = db.prepare(`DELETE FROM lms_questions WHERE id = ?`).run(id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function gradeAndSaveLmsTest(input: {
+  testId: string;
+  userId: string;
+  profile: string;
+  startedAt: string | null;
+  answers: Array<{ questionId: string; selectedIndex: number | null }>;
+}) {
+  const all = listLmsQuestions(true);
+  const qMap = new Map(all.map((q) => [q.id, q]));
+  let score = 0;
+  let totalMarks = 0;
+  let correctCount = 0;
+  const results = input.answers.map((a) => {
+    const q = qMap.get(a.questionId);
+    const marks = q?.marks ?? 1;
+    totalMarks += marks;
+    const isCorrect = q !== undefined && a.selectedIndex !== null && Number(a.selectedIndex) === q.correctIndex;
+    if (isCorrect) {
+      score += marks;
+      correctCount += 1;
+    }
+    return {
+      questionId: a.questionId,
+      selectedIndex: a.selectedIndex,
+      correctIndex: q?.correctIndex ?? 0,
+      isCorrect,
+    };
+  });
+  const now = new Date().toISOString();
+  const id = crypto.randomUUID();
+  db.prepare(
+    `INSERT INTO lms_test_submissions (id, test_id, user_id, profile, score, total_marks, correct_count, total_questions, answers_json, results_json, started_at, submitted_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  ).run(id, input.testId, input.userId, input.profile, score, totalMarks, correctCount, input.answers.length, JSON.stringify(input.answers), JSON.stringify(results), input.startedAt ?? now, now);
+  return {
+    id,
+    score,
+    total: input.answers.length,
+    totalMarks,
+    correctCount,
+    results,
+  };
+}
+
+/* --- Training Repository --- */
+export function listTrainings(includeUnpublished = false) {
+  const sql = includeUnpublished
+    ? `SELECT t.*, (SELECT COUNT(*) FROM training_enrollments e WHERE e.training_id = t.id) AS enrolled_count FROM trainings t WHERE t.deleted_at IS NULL ORDER BY t.scheduled_date ASC, t.created_at DESC`
+    : `SELECT t.*, (SELECT COUNT(*) FROM training_enrollments e WHERE e.training_id = t.id) AS enrolled_count FROM trainings t WHERE t.deleted_at IS NULL AND t.is_active = 1 AND t.is_published = 1 ORDER BY t.scheduled_date ASC, t.created_at DESC`;
+  return (db.prepare(sql).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    title: String(r.title),
+    category: String(r.category),
+    description: String(r.description ?? ''),
+    agenda: String(r.agenda ?? ''),
+    prerequisites: String(r.prerequisites ?? ''),
+    trainer: String(r.trainer ?? ''),
+    mode: String(r.mode ?? 'Online'),
+    durationHours: Number(r.duration_hours ?? 2),
+    scheduledDate: String(r.scheduled_date ?? ''),
+    scheduledTime: String(r.scheduled_time ?? ''),
+    venue: String(r.venue ?? ''),
+    seats: Number(r.seats ?? 30),
+    enrolledCount: Number(r.enrolled_count ?? 0),
+    isActive: Number(r.is_active) === 1,
+    isPublished: Number(r.is_published) === 1,
+  }));
+}
+
+export function createTraining(input: Record<string, unknown>) {
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO trainings (id, title, category, description, agenda, prerequisites, trainer, mode, duration_hours, scheduled_date, scheduled_time, venue, seats, is_active, is_published, custom_fields_json, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`
+  ).run(
+    id,
+    String(input.title ?? '').trim(),
+    String(input.category ?? 'technical').trim(),
+    String(input.description ?? '').trim(),
+    String(input.agenda ?? '').trim(),
+    String(input.prerequisites ?? '').trim(),
+    String(input.trainer ?? '').trim(),
+    String(input.mode ?? 'Online'),
+    Number(input.durationHours) || 2,
+    String(input.scheduledDate ?? ''),
+    String(input.scheduledTime ?? ''),
+    String(input.venue ?? '').trim(),
+    Number(input.seats) || 30,
+    input.isPublished === false ? 0 : 1,
+    JSON.stringify(input.customFields ?? {}),
+    now,
+    now
+  );
+  return listTrainings(true).find((t) => t.id === id)!;
+}
+
+export function updateTraining(id: string, input: Record<string, unknown>) {
+  const cur = listTrainings(true).find((t) => t.id === id);
+  if (!cur) return null;
+  const now = new Date().toISOString();
+  db.prepare(
+    `UPDATE trainings SET title = ?, category = ?, description = ?, agenda = ?, prerequisites = ?, trainer = ?, mode = ?, duration_hours = ?, scheduled_date = ?, scheduled_time = ?, venue = ?, seats = ?, is_published = ?, updated_at = ? WHERE id = ?`
+  ).run(
+    typeof input.title === 'string' ? input.title.trim() : cur.title,
+    typeof input.category === 'string' ? input.category.trim() : cur.category,
+    typeof input.description === 'string' ? input.description.trim() : cur.description,
+    typeof input.agenda === 'string' ? input.agenda.trim() : cur.agenda,
+    typeof input.prerequisites === 'string' ? input.prerequisites.trim() : cur.prerequisites,
+    typeof input.trainer === 'string' ? input.trainer.trim() : cur.trainer,
+    typeof input.mode === 'string' ? input.mode : cur.mode,
+    input.durationHours !== undefined ? Number(input.durationHours) : cur.durationHours,
+    typeof input.scheduledDate === 'string' ? input.scheduledDate : cur.scheduledDate,
+    typeof input.scheduledTime === 'string' ? input.scheduledTime : cur.scheduledTime,
+    typeof input.venue === 'string' ? input.venue.trim() : cur.venue,
+    input.seats !== undefined ? Number(input.seats) : cur.seats,
+    typeof input.isPublished === 'boolean' ? (input.isPublished ? 1 : 0) : (cur.isPublished ? 1 : 0),
+    now,
+    id
+  );
+  return listTrainings(true).find((t) => t.id === id)!;
+}
+
+export function softDeleteTraining(id: string): boolean {
+  const r = db.prepare(`UPDATE trainings SET deleted_at = ?, is_active = 0 WHERE id = ?`).run(new Date().toISOString(), id);
+  return Number(r.changes ?? 0) > 0;
+}
+
+export function listTrainingEnrollments(userId?: string) {
+  const sql = userId
+    ? `SELECT e.*, t.title AS t_title, t.scheduled_date AS t_date, t.mode AS t_mode FROM training_enrollments e JOIN trainings t ON t.id = e.training_id WHERE e.user_id = ? ORDER BY e.enrolled_at DESC`
+    : `SELECT e.*, t.title AS t_title, t.scheduled_date AS t_date, t.mode AS t_mode FROM training_enrollments e JOIN trainings t ON t.id = e.training_id ORDER BY e.enrolled_at DESC`;
+  const rows = (userId ? db.prepare(sql).all(userId) : db.prepare(sql).all()) as Array<Record<string, unknown>>;
+  return rows.map((r) => ({
+    id: String(r.id),
+    trainingId: String(r.training_id),
+    title: String(r.t_title ?? ''),
+    candidateName: String(r.candidate_name ?? ''),
+    status: String(r.status),
+    enrolledAt: String(r.enrolled_at),
+    scheduledDate: String(r.t_date ?? ''),
+    mode: String(r.t_mode ?? ''),
+    completedAt: r.completed_at ? String(r.completed_at) : undefined,
+    feedbackRating: r.feedback_rating !== null && r.feedback_rating !== undefined ? Number(r.feedback_rating) : undefined,
+    feedbackComments: r.feedback_comments ? String(r.feedback_comments) : undefined,
+  }));
+}
+
+export function createTrainingEnrollment(input: { trainingId: string; userId: string; candidateName: string; customFields?: Record<string, unknown> }) {
+  const existing = db.prepare(`SELECT id FROM training_enrollments WHERE training_id = ? AND user_id = ?`).get(input.trainingId, input.userId) as { id: string } | undefined;
+  if (existing) return listTrainingEnrollments(input.userId).find((e) => e.id === existing.id)!;
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO training_enrollments (id, training_id, user_id, candidate_name, status, custom_fields_json, enrolled_at)
+     VALUES (?, ?, ?, ?, 'enrolled', ?, ?)`
+  ).run(id, input.trainingId, input.userId, input.candidateName, JSON.stringify(input.customFields ?? {}), now);
+  return listTrainingEnrollments(input.userId).find((e) => e.id === id)!;
+}
+
+export function updateTrainingEnrollment(id: string, input: { status?: string; feedbackRating?: number; feedbackComments?: string }) {
+  const cur = db.prepare(`SELECT * FROM training_enrollments WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+  if (!cur) return null;
+  const nextStatus = input.status ?? String(cur.status);
+  const existingCompleted = cur.completed_at ? String(cur.completed_at) : null;
+  const completedAt: string | null = nextStatus === 'completed' ? (existingCompleted || new Date().toISOString()) : existingCompleted;
+  db.prepare(
+    `UPDATE training_enrollments SET status = ?, completed_at = ?, feedback_rating = COALESCE(?, feedback_rating), feedback_comments = COALESCE(?, feedback_comments) WHERE id = ?`
+  ).run(nextStatus, completedAt, input.feedbackRating ?? null, input.feedbackComments ?? null, id);
+  return listTrainingEnrollments().find((e) => e.id === id)!;
+}
+
+/* --- Vendor & Customer Master + Registration --- */
+export function listVendorMasterAddresses() {
+  return (db.prepare(`SELECT * FROM vendor_master_addresses ORDER BY label ASC`).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    label: String(r.label),
+    addressLine: String(r.address_line),
+    city: String(r.city),
+    state: String(r.state),
+    country: String(r.country),
+    pincode: String(r.pincode),
+  }));
+}
+
+export function listVendorMasterServices() {
+  return (db.prepare(`SELECT * FROM vendor_master_services ORDER BY label ASC`).all() as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id),
+    label: String(r.label),
+    code: String(r.code),
+    description: String(r.description ?? ''),
+  }));
+}
+
+export function registerVendorRecord(input: {
+  companyName: string;
+  panNumber: string;
+  gstNumber: string;
+  email: string;
+  phone: string;
+  contactPerson: string;
+  password?: string;
+  payload: Record<string, unknown>;
+}) {
+  const email = input.email.trim().toLowerCase();
+  let user = findUserByIdentifier(email);
+  const tempPassword = input.password && input.password.length >= 8 ? input.password : `Vnd#${crypto.randomBytes(5).toString('base64url')}9`;
+  if (!user) {
+    const created = createUser({
+      username: email,
+      email,
+      fullName: input.contactPerson || input.companyName,
+      department: `Vendor · ${input.companyName}`,
+      role: 'vendor',
+      profileType: 'staff',
+      password: tempPassword,
+    });
+    user = { ...created, passwordHash: '' };
+  }
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO vendors (id, user_id, company_name, pan_number, gst_number, email, phone, payload_json, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'pending', ?)`
+  ).run(id, user.id, input.companyName, input.panNumber, input.gstNumber, email, input.phone, JSON.stringify(input.payload), now);
+  return { id, user, status: 'pending', createdAt: now };
+}
+
+export function registerCustomerRecord(input: {
+  companyName: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  password: string;
+  payload: Record<string, unknown>;
+}) {
+  const email = input.email.trim().toLowerCase();
+  const created = createUser({
+    username: email,
+    email,
+    fullName: input.fullName || input.companyName,
+    department: `Customer · ${input.companyName}`,
+    role: 'customer',
+    profileType: 'staff',
+    password: input.password,
+  });
+  const id = crypto.randomUUID();
+  const now = new Date().toISOString();
+  db.prepare(
+    `INSERT INTO customers (id, user_id, company_name, full_name, email, phone, payload_json, status, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 'active', ?)`
+  ).run(id, created.id, input.companyName, input.fullName, email, input.phone, JSON.stringify(input.payload), now);
+  return { id, user: created, createdAt: now };
+}
+
 
 

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { AppRole, createFapiHeaders, useSavior, UserProfileType } from '../context/SaviorContext';
 import { ResilientImage } from './ResilientImage';
 
@@ -123,12 +123,30 @@ function formatBytes(bytes: number): string {
 
 export function EnterpriseOperationsPanel() {
   const { authToken, currentUser } = useSavior();
+  const location = useLocation();
 
-  const isAdmin = currentUser?.role === 'tenantadmin' || currentUser?.role === 'admin';
+  const isAdmin =
+    currentUser?.role === 'tenantadmin' ||
+    currentUser?.role === 'admin' ||
+    currentUser?.role === 'approver';
   const isTenantAdmin = currentUser?.role === 'tenantadmin';
   const isStaff = currentUser?.profileType === 'staff' && currentUser?.role !== 'visitor';
 
-  const [activeTab, setActiveTab] = useState<OpsTab>('calendar');
+  const tabFromHash = useCallback((hash: string): OpsTab | null => {
+    if (hash === '#visit-gate') return 'visit_gate';
+    if (hash === '#hr-shortlist') return 'hr_shortlist';
+    if (hash === '#crm-approvals') return 'governance';
+    return null;
+  }, []);
+
+  const [activeTab, setActiveTab] = useState<OpsTab>(
+    () => tabFromHash(location.hash) ?? 'calendar'
+  );
+
+  useEffect(() => {
+    const t = tabFromHash(location.hash);
+    if (t) setActiveTab(t);
+  }, [location.hash, tabFromHash]);
   const [loading, setLoading] = useState(false);
 
   const [calendarSlots, setCalendarSlots] = useState<InterviewCalendarSlot[]>([]);
@@ -383,7 +401,7 @@ export function EnterpriseOperationsPanel() {
     e.preventDefault();
     if (!authToken || !isTenantAdmin) return;
     setOpsFeedback(null);
-    const res = await fetch('/api/v3/users', {
+    const res = await fetch('/api/v3/settings/users', {
       method: 'POST',
       headers: createFapiHeaders(authToken, { 'Content-Type': 'application/json' }),
       body: JSON.stringify({
@@ -415,7 +433,10 @@ export function EnterpriseOperationsPanel() {
   }
 
   return (
-    <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+    <div
+      id="ops-panel"
+      className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg"
+    >
       {/* Header + Tabs */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-outline-variant pb-gutter-md">
         <div className="flex flex-col gap-1">
@@ -905,7 +926,7 @@ export function EnterpriseOperationsPanel() {
                   TenantAdmin Account Provisioning (4 RBAC Roles + Profile)
                 </span>
                 <span className="font-mono text-mono-sm text-primary">
-                  TENANTADMIN · ADMIN · VIEWER · VISITOR
+                  TENANTADMIN · ADMIN · APPROVER · CUSTOMER · VENDOR · VIEWER · VISITOR
                 </span>
               </div>
 
@@ -948,6 +969,9 @@ export function EnterpriseOperationsPanel() {
               >
                 <option value="tenantadmin">Role: tenantadmin</option>
                 <option value="admin">Role: admin</option>
+                <option value="approver">Role: approver</option>
+                <option value="customer">Role: customer</option>
+                <option value="vendor">Role: vendor</option>
                 <option value="viewer">Role: viewer</option>
                 <option value="visitor">Role: visitor</option>
               </select>
@@ -1008,6 +1032,9 @@ export function EnterpriseOperationsPanel() {
                         >
                           <option value="tenantadmin">tenantadmin</option>
                           <option value="admin">admin</option>
+                          <option value="approver">approver</option>
+                          <option value="customer">customer</option>
+                          <option value="vendor">vendor</option>
                           <option value="viewer">viewer</option>
                           <option value="visitor">visitor</option>
                         </select>

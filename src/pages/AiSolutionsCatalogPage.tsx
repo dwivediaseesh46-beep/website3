@@ -1,4 +1,5 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { AI_CATALOG_ITEMS } from '../data/saviorData';
 import { useSavior } from '../context/SaviorContext';
 import { ResilientImage } from '../components/ResilientImage';
@@ -14,9 +15,23 @@ const FILTER_OPTIONS: { id: FilterCategory; label: string }[] = [
 ];
 
 export function AiSolutionsCatalogPage() {
-  const [activeCategory, setActiveCategory] = useState<FilterCategory>('all');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchParams] = useSearchParams();
+  const paramCategory = ((): FilterCategory => {
+    const c = searchParams.get('category');
+    return c === 'readers' || c === 'software' || c === 'ai' || c === 'bundles' ? c : 'all';
+  })();
+  const [activeCategory, setActiveCategory] = useState<FilterCategory>(paramCategory);
+  const [searchTerm, setSearchTerm] = useState(() => searchParams.get('search') ?? '');
   const { quoteBasket, toggleBasketItem, quickAskAi } = useSavior();
+
+  useEffect(() => {
+    const c = searchParams.get('category');
+    if (c === 'readers' || c === 'software' || c === 'ai' || c === 'bundles' || c === 'all') {
+      setActiveCategory(c);
+    }
+    const s = searchParams.get('search');
+    if (s !== null) setSearchTerm(s);
+  }, [searchParams]);
 
   const filteredItems = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
@@ -91,7 +106,11 @@ export function AiSolutionsCatalogPage() {
 
           {/* Search & Category Filter Bar */}
           <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-md flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-gutter-md">
-            <div className="flex flex-wrap items-center gap-gutter-xs" role="group" aria-label="Filter catalog by category">
+            <div
+              className="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-surface-container border border-outline-variant self-start"
+              role="group"
+              aria-label="Filter catalog by category"
+            >
               {FILTER_OPTIONS.map((opt) => {
                 const active = activeCategory === opt.id;
                 return (
@@ -99,10 +118,10 @@ export function AiSolutionsCatalogPage() {
                     key={opt.id}
                     type="button"
                     onClick={() => handleFilterClick(opt.id)}
-                    className={`px-gutter-md py-2 rounded-lg font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap ${
+                    className={`px-3.5 py-1.5 rounded-md font-label text-label-md transition-colors duration-state-change ease-state-change whitespace-nowrap ${
                       active
-                        ? 'bg-primary text-on-primary'
-                        : 'bg-surface-container-low text-on-surface-variant hover:text-on-surface'
+                        ? 'bg-primary text-on-primary shadow-sm'
+                        : 'text-on-surface-variant hover:text-on-surface'
                     }`}
                   >
                     {opt.label}
@@ -113,7 +132,7 @@ export function AiSolutionsCatalogPage() {
 
             <div className="relative flex items-center lg:w-80">
               <span
-                className="material-symbols-outlined absolute left-3 text-on-surface-variant text-title-md"
+                className="material-symbols-outlined absolute left-3 text-on-surface-variant text-title-md pointer-events-none"
                 aria-hidden="true"
               >
                 search
@@ -127,14 +146,26 @@ export function AiSolutionsCatalogPage() {
                 value={searchTerm}
                 onChange={(e) => setSearchTerm(e.target.value)}
                 placeholder="Search FT-1xxx, 88xx, TOS, AERM, Trusight BI..."
-                className="w-full rounded-lg border border-outline-variant bg-surface-container-low pl-10 pr-gutter-md py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"
+                className="w-full rounded-lg border border-outline-variant bg-surface-container-low pl-10 pr-9 py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:bg-surface-container-lowest focus:ring-1 focus:ring-primary"
               />
+              {searchTerm.trim() !== '' && (
+                <button
+                  type="button"
+                  onClick={() => setSearchTerm('')}
+                  aria-label="Clear search"
+                  className="absolute right-2.5 text-on-surface-variant hover:text-on-surface"
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    close
+                  </span>
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Deployment, API 3.0 & Post-Quantum Security Strip */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter-md">
-            <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-1">
+          {/* Unified Hairline-Divided Deployment, API 3.0 & Post-Quantum Capability Strip */}
+          <div className="border border-outline-variant rounded-xl bg-surface-container-lowest overflow-hidden grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-outline-variant">
+            <div className="p-gutter-lg flex flex-col gap-1">
               <span className="font-mono text-mono-sm text-primary">100% STJ In-House · Deployment</span>
               <span className="font-headline text-title-md text-on-surface">
                 SaaS &amp; On-Premises · Zero Outsourcing
@@ -143,7 +174,7 @@ export function AiSolutionsCatalogPage() {
                 Hardware to software developed exclusively by STJ Electronics for Cloud SaaS or sovereign On-Premises.
               </span>
             </div>
-            <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-1">
+            <div className="p-gutter-lg flex flex-col gap-1">
               <span className="font-mono text-mono-sm text-primary">Integration · SIEM · IAM</span>
               <span className="font-headline text-title-md text-on-surface">
                 API 3.0 · SIEM Logging · AD · LDAP
@@ -152,7 +183,7 @@ export function AiSolutionsCatalogPage() {
                 Third-party ERP &amp; SIEM logging APIs (Splunk, Sentinel, QRadar) alongside Local IAM, Active Directory, OpenLDAP, and Cloud SSO.
               </span>
             </div>
-            <div className="bg-surface-container-lowest border border-outline-variant rounded-xl p-gutter-md flex flex-col gap-1">
+            <div className="p-gutter-lg flex flex-col gap-1">
               <span className="font-mono text-mono-sm text-tertiary">NIST 805 ZTA · DPDP · PQC</span>
               <span className="font-headline text-title-md text-on-surface">
                 NIST 805 Qualified · TLS 1.2/1.3

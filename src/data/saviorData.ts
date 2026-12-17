@@ -5,6 +5,9 @@ import readerFingerprintImg from '../assets/images/reader_fingerprint_terminal_1
 import readerSmartCard7xxxImg from '../assets/images/reader_smartcard_turnstile_1797352058626.jpg';
 import readerIndustrialGateImg from '../assets/images/reader_industrial_ip65_1797352059626.jpg';
 import historyBannerImg from '../assets/images/heritage_rnd_lab_1797352059620.jpg';
+import enterpriseCommandImg from '../assets/images/enterprise_command_center_1797525182032.jpg';
+import mobileHrmsWorkspaceImg from '../assets/images/mobile_hrms_workspace_1797525181877.jpg';
+import factoryTurnstileImg from '../assets/images/indian_factory_turnstile_1797525182979.jpg';
 
 export const IMAGES = {
   logo: logoImg,
@@ -14,6 +17,9 @@ export const IMAGES = {
   readerSmartCard7xxx: readerSmartCard7xxxImg,
   readerIndustrialGate: readerIndustrialGateImg,
   historyBanner: historyBannerImg,
+  enterpriseCommand: enterpriseCommandImg,
+  mobileHrmsWorkspace: mobileHrmsWorkspaceImg,
+  factoryTurnstile: factoryTurnstileImg,
 } as const;
 
 export interface ZtaSecurityPillar {
@@ -28,7 +34,7 @@ export const ZTA_SECURITY_PILLARS: ZtaSecurityPillar[] = [
     code: 'ZTA-01 · Hardware Root',
     title: 'Hardware Root of Trust',
     detail:
-      'Every FT-1xxx/FT2xx/FT3xx, 8xxx/88xx/89xx, 7xxx/78xx/79xx, and Industrial MB/MX terminal is factory-provisioned at STJ Okhla Works with an immutable hardware cryptographic identity, secure boot attestation, and zero third-party firmware.',
+      'Every FT-1xxx/FT2xx/FT3xx, 8xxx/88xx/89xx, 7xxx/78xx/79xx, and Industrial MB/MX terminal is factory-provisioned at STJ Okhla Works with an immutable hardware cryptographic identity, secure boot attestation, and zero third-party firmware. All terminals are TEC certified, BIS certified per Government of India standards, and Made in India / Made for India, with LAN and LAN + Wi-Fi variants.',
     icon: 'memory',
   },
   {
@@ -49,7 +55,7 @@ export const ZTA_SECURITY_PILLARS: ZtaSecurityPillar[] = [
     code: 'ZTA-04 · SIEM Telemetry',
     title: 'UUID Audit & SIEM Telemetry',
     detail:
-      'Every punch, gate relay, leave approval, and RBAC privilege transition carries a signed UUID v4 and x-fapi-interaction-id streamed in real time to Splunk, Microsoft Sentinel, QRadar, or Wazuh.',
+      'Every punch, gate relay, leave approval, and RBAC privilege transition carries a signed UUID v4 and x-fapi-interaction-id streamed in real time to Splunk, Microsoft Sentinel, QRadar, or Wazuh, aligned to NIST 800-53 security and privacy controls.',
     icon: 'shield_lock',
   },
 ];
@@ -59,7 +65,24 @@ export interface ZtaSuiteApp {
   title: string;
   desc: string;
   icon: string;
+  image?: string;
 }
+
+export interface HrmsProduct {
+  code: string;
+  name: string;
+  tagline: string;
+  desc: string;
+  icon: string;
+}
+
+export const SAVOR_ONE_HRMS: HrmsProduct = {
+  code: 'SAVOR-ONE',
+  name: 'SAVOR ONE',
+  tagline: 'A Unified Platform of People, Process & Performance',
+  desc: 'Complete employee lifecycle from onboarding, confirmation, appraisal, promotion, transfer, retirement, and exit offboarding—fully responsive on mobile, desktop, and tablet.',
+  icon: 'work',
+};
 
 export const ZTA_SUITE_APPS: ZtaSuiteApp[] = [
   {
@@ -109,6 +132,72 @@ export const ZTA_SUITE_APPS: ZtaSuiteApp[] = [
     title: 'Visitor & Anti-Passback Control',
     desc: 'Visitor Identification Desk with photo capture, host sign-off, zone-level access control, and turnstile QR/RFID gate passes.',
     icon: 'qr_code_scanner',
+  },
+  {
+    code: 'App 09 · Orbit',
+    title: 'Orbit — Employee Unit Mobility',
+    desc: 'Pan-organization employee work-history tracker that maps every unit, location, and re-enrollment an employee has served across the enterprise, surfacing cross-unit tenure and transfer patterns.',
+    icon: 'person',
+  },
+  {
+    code: 'App 10 · FAME',
+    title: 'FAME — Ghost Employee Identification',
+    desc: 'Face-based ghost employee detection that cross-matches 1:N facial templates across all units and locations of the same organization to expose false names, ghost identities, and duplicate re-enrollments under different employee codes.',
+    icon: 'people',
+  },
+  {
+    code: 'App 11 · CCTV Attendance',
+    title: 'CCTV-Based Attendance Monitoring System',
+    desc: 'AI vision attendance from existing IP CCTV cameras—automated face detection at entry/exit zones logs attendance punches, tailgating alerts, and live occupancy without extra biometric hardware.',
+    icon: 'videocam',
+  },
+  {
+    code: 'App 12 · HRMS Hire-to-Retire',
+    title: 'HRMS Hire-to-Retire Suite',
+    desc: 'Complete employee lifecycle from onboarding, confirmation, appraisal, promotion, transfer, retirement, and exit offboarding—fully responsive on mobile, desktop, and tablet.',
+    icon: 'work',
+  },
+  {
+    code: 'App 13 · Canteen Management',
+    title: 'Canteen Management',
+    desc: 'Cashless subsidized meal entitlements, shift-wise menu quotas, biometric/face canteen POS verification, and contractor dining reconciliation tied to smart cards.',
+    icon: 'restaurant',
+    image: IMAGES.readerFaceSmartcard,
+  },
+  {
+    code: 'App 14 · Access Control',
+    title: 'Access Control',
+    desc: 'Zone-level door, turnstile, and boom-barrier access control with face readers, smart card, anti-passback, and visitor host sign-off across all units.',
+    icon: 'door_front',
+    image: IMAGES.readerSmartCard7xxx,
+  },
+  {
+    code: 'App 15 · Building Management',
+    title: 'Building Management',
+    desc: 'Centralized building systems oversight integrating access, attendance, canteen, and visitor telemetry under one Zero-Trust dashboard for multi-site campuses.',
+    icon: 'apartment',
+    image: IMAGES.heroTerminal,
+  },
+  {
+    code: 'App 16 · Mobile & Tablet Face',
+    title: 'Mobile & Tablet Face Attendance (GPS)',
+    desc: 'Mobile and kiosk tablet face attendance with AI anti-spoofing liveness, cryptographic GPS geofencing, mock-GPS rejection, and instant Time Office synchronization.',
+    icon: 'my_location',
+    image: IMAGES.mobileHrmsWorkspace,
+  },
+  {
+    code: 'App 17 · School Management',
+    title: 'School Management',
+    desc: 'Student, faculty, and staff attendance with face readers, visitor management, campus access zones, and automated timetable/roster sync across school campuses.',
+    icon: 'school',
+    image: IMAGES.heroTerminal,
+  },
+  {
+    code: 'App 18 · Fleet Management',
+    title: 'Fleet Management',
+    desc: 'Vehicle and driver attendance tracking with RFID/face boarding verification, geofenced route compliance, trip logs, and fleet utilization dashboards for transport and logistics.',
+    icon: 'directions_bus',
+    image: IMAGES.readerIndustrialGate,
   },
 ];
 
@@ -181,6 +270,12 @@ export const IAM_DIRECTORY_PROVIDERS: IamDirectoryProvider[] = [
     title: 'Cloud Identity & SSO',
     detail: 'Federated SSO & SCIM lifecycle provisioning with Microsoft Entra ID, Okta, and Google.',
     protocol: 'OIDC / SAML 2.0',
+  },
+  {
+    code: 'IAM-05',
+    title: 'HashiCorp Vault Encryption',
+    detail: 'Vault transit and envelope encryption keys protecting biometric templates, payroll, and employee records inside every SAVIOR application.',
+    protocol: 'Vault Transit API / TLS 1.3',
   },
 ];
 
@@ -309,15 +404,15 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
     category: 'readers',
     title: 'FT-1xxx / FT2xx / FT3xx Face + Smart Card Series',
     description:
-      'Dual-camera AI anti-spoofing facial recognition that stays accurate in low or bright light—even with respirator masks and spectacles—paired with 13.56 MHz smart card reading.',
+      'Dual-camera AI anti-spoofing face recognition available in 500 / 1,000 / 3,000 / 5,000 / 10,000 / 30,000 / 50,000 / up to 1,00,000 (1 Lakh) face capacity with 1,30,000 (1.3 Lakh) offline transaction records—accurate in low light, masks, and spectacles.',
     seriesCode: 'FT-1xxx / FT2xx / FT3xx',
-    keywords: 'face recognition contactless liveness smart card ft1xxx ft2xx ft3xx reader lan wifi dpdp zta mask',
+    keywords: 'face recognition contactless liveness smart card ft1xxx ft2xx ft3xx reader lan wifi dpdp zta mask 500 1000 3000 5000 10000 30000 50000 1 lakh 1.3 lakh records capacity',
     image: readerFaceSmartcardImg,
     imageAlt: 'SAVIOR FT-1xxx, FT2xx, and FT3xx Face and Smart Card Terminal',
     imagePosition: 'object-center',
-    badge: 'IoT · NIST 805 (ZTA)',
-    specsLine: 'Face 1:N (<0.3s) · Mask & Low-Light Ready · TLS 1.3 + PQC · LAN / Wi-Fi',
-    aiPrompt: 'Provide technical specs and deployment sizing for FT-1xxx / FT2xx / FT3xx Face + Smart Card Readers',
+    badge: 'IoT · NIST 805 (ZTA) · TEC · BIS · Made in India',
+    specsLine: 'Up to 1,00,000 Faces (500–1L) · 1,30,000 Records · TLS 1.3 + PQC · LAN / Wi-Fi',
+    aiPrompt: 'Provide technical specs and capacity variants (500 to 1 Lakh faces, 1.3 Lakh records) for FT-1xxx / FT2xx / FT3xx Face Readers',
     actionLabel: 'Ask AI Specs',
   },
   {
@@ -325,15 +420,15 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
     category: 'readers',
     title: '8xxx / 88xx / 89xx Smart Card + Fingerprint Series',
     description:
-      'Optical & capacitive live-finger biometric terminals with 1:1 Smart Card template matching, internal battery backup, and USB / Wi-Fi / GPRS / LAN connectivity.',
+      'Optical & capacitive live-finger biometric terminals in 500 / 3,000 / 5,000 / 10,000 user capacity models with 1:1 Smart Card matching, internal battery backup, and USB / Wi-Fi / GPRS / LAN connectivity.',
     seriesCode: '8xxx / 88xx / 89xx',
-    keywords: 'fingerprint biometric smart card 8xxx 88xx 89xx reader attendance access control battery usb wifi gprs lan',
+    keywords: 'fingerprint biometric smart card 8xxx 88xx 89xx reader attendance access control battery usb wifi gprs lan 500 3000 5000 10000 user capacity',
     image: readerFingerprintImg,
     imageAlt: 'SAVIOR 8xxx and 88xx Fingerprint and Smart Card Reader',
     imagePosition: 'object-center',
-    badge: 'IoT · DPDP Compliant',
-    specsLine: '1:1 Card + 1:N Finger · Battery Backup · LAN / Wi-Fi / GPRS',
-    aiPrompt: 'Compare 8xxx, 88xx, and 89xx Fingerprint + Smart Card readers for multi-site attendance',
+    badge: 'IoT · DPDP Compliant · TEC · BIS · Made in India',
+    specsLine: '500 / 3,000 / 5,000 / 10,000 Users · Battery Backup · LAN / Wi-Fi / GPRS',
+    aiPrompt: 'Compare 8xxx, 88xx, and 89xx Fingerprint readers across 500, 3000, 5000, and 10000 user capacities',
     actionLabel: 'Ask AI Specs',
   },
   {
@@ -341,16 +436,16 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
     category: 'readers',
     title: '7xxx / 78xx / 79xx Non-Duplicatable Smart Card Series',
     description:
-      'High-speed contactless 13.56 MHz Mifare & DESFire smart card readers with anti-passback support engineered for corporate doors, speed gates, turnstiles, and canteen POS.',
+      'High-speed contactless 13.56 MHz Mifare & DESFire smart card readers with 1,30,000 (1.3 Lakh) offline transaction capacity and anti-passback control for doors, speed gates, turnstiles, and canteen POS.',
     seriesCode: '7xxx / 78xx / 79xx',
-    keywords: 'smart card rfid mifare desfire turnstile access 7xxx 78xx 79xx reader anti-passback',
+    keywords: 'smart card rfid mifare desfire turnstile access 7xxx 78xx 79xx reader anti-passback 1.3 lakh 130000 transaction capacity',
     image: readerSmartCard7xxxImg,
     imageAlt: 'SAVIOR 7xxx and 78xx Smart Card Turnstile Reader',
     imagePosition: 'object-center',
     tertiaryCode: true,
-    badge: 'Turnstile & Door Ready',
-    specsLine: '13.56 MHz DESFire EV2/EV3 · mTLS · Wiegand / OSDP',
-    aiPrompt: 'Recommend 7xxx / 78xx / 79xx Smart Card Readers for turnstiles and door access',
+    badge: 'Turnstile & Door Ready · TEC · BIS · Made in India',
+    specsLine: '1,30,000 Transaction Capacity · 13.56 MHz DESFire · mTLS · Wiegand / OSDP',
+    aiPrompt: 'Recommend 7xxx / 78xx / 79xx Smart Card Readers with 1.3 Lakh transaction capacity for turnstiles and doors',
     actionLabel: 'Ask AI Specs',
   },
   {
@@ -365,7 +460,7 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
     imageAlt: 'SAVIOR Industrial Reader MB and MX Series',
     imagePosition: 'object-center',
     tertiaryCode: true,
-    badge: 'IP65 Rugged Metallic',
+    badge: 'IP65 Rugged Metallic · TEC · BIS · Made in India',
     specsLine: '500–10,000 Users · Bilingual Voice · Battery Backup · LAN / Wi-Fi / GPRS',
     aiPrompt: 'Configure SAVIOR Industrial MB / MX Series readers for a harsh factory environment',
     actionLabel: 'Ask AI Specs',
@@ -402,15 +497,15 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
   {
     id: 'cat-copilot-mobile',
     category: 'ai',
-    title: 'SAVIOR Copilot for HRMS (iOS & Android)',
+    title: 'Mobile & Tablet-Based Face Attendance System',
     description:
-      'Native mobile self-service with cryptographic GPS geofencing attendance, leave approval workflows, instant encrypted payslips, and live timelines.',
-    seriesCode: 'AI Copilot · Mobile',
-    keywords: 'savior copilot mobile app hrms gps fencing payslip leaves ios android',
-    icon: 'smartphone',
+      'Native iOS & Android mobile and dedicated lobby/site tablet face attendance with AI anti-spoofing liveness, cryptographic GPS geo-fencing, leave workflows, payslips, and Time Office sync.',
+    seriesCode: 'Mobile & Tablet · AI Face',
+    keywords: 'mobile tablet face attendance savior copilot app hrms gps fencing payslip leaves ios android kiosk liveness',
+    icon: 'tablet_android',
     iconAccent: true,
-    specsLine: 'GPS Geofence · Mock-GPS Rejection · iOS & Android',
-    aiPrompt: 'Explain SAVIOR Copilot for HRMS mobile app GPS geofencing and employee self-service',
+    specsLine: 'Mobile GPS + Tablet Kiosk Face AI · Mock-GPS Rejection · iOS & Android',
+    aiPrompt: 'Explain SAVIOR Mobile-Based and Tablet-Based Face Attendance System capabilities',
     actionLabel: 'Ask AI Demo',
   },
   {
@@ -440,6 +535,141 @@ export const AI_CATALOG_ITEMS: AiCatalogItem[] = [
     specsLine: 'Hardware + 8-App Suite + 50+ City Direct STJ AMC',
     aiPrompt: 'Size a complete turnkey SAVIOR bundle for a 1,000-worker manufacturing plant',
     actionLabel: 'Size Bundle with AI',
+  },
+  {
+    id: 'cat-orbit-mobility',
+    category: 'software',
+    title: 'Orbit — Employee Unit Mobility',
+    description:
+      'Pan-organization employee work-history tracker mapping every unit, location, and re-enrollment an employee has served across the enterprise, surfacing cross-unit tenure and transfer patterns.',
+    seriesCode: 'ZTA Software · Orbit',
+    keywords: 'orbit employee unit mobility re-enrollment transfer work history dpdp zta software',
+    icon: 'person',
+    badge: 'Pan-Organization Tracking',
+    specsLine: 'Cross-Unit Tenure Map · DPDP · UUID Audit',
+    aiPrompt: 'Explain SAVIOR Orbit employee unit mobility tracking across locations',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-fame-ghost',
+    category: 'ai',
+    title: 'FAME — Face-Based Ghost Employee Identification',
+    description:
+      'Face-based 1:N ghost employee detection cross-matching facial templates across all units and locations to expose false names, ghost identities, and duplicate re-enrollments under different employee codes.',
+    seriesCode: 'AI · FAME',
+    keywords: 'fame ghost employee face identification 1:n duplicate false name dpdp ai zta',
+    icon: 'people',
+    iconAccent: true,
+    specsLine: '1:N Face Match · Cross-Location Dedup · DPDP',
+    aiPrompt: 'Explain SAVIOR FAME ghost employee identification using 1:N face matching',
+    actionLabel: 'Ask AI Demo',
+  },
+  {
+    id: 'cat-cctv-attendance',
+    category: 'ai',
+    title: 'CCTV-Based Attendance Monitoring',
+    description:
+      'AI vision attendance from existing CCTV cameras—face detection at entry/exit zones auto-generates punches, tailgating alerts, and zone occupancy without new biometric hardware.',
+    seriesCode: 'AI Vision · CCTV',
+    keywords: 'cctv camera attendance ai vision tailgating monitoring punches dpdp zta',
+    icon: 'videocam',
+    iconAccent: true,
+    specsLine: 'AI Vision Punches · Tailgating Alerts · Zero New Hardware',
+    aiPrompt: 'Explain SAVIOR CCTV-based attendance monitoring using existing cameras',
+    actionLabel: 'Ask AI Demo',
+  },
+  {
+    id: 'cat-savor-one-hrms',
+    category: 'software',
+    title: 'SAVOR ONE — HRMS Hire-to-Retire Suite',
+    description:
+      'A Unified Platform of People, Process & Performance — complete employee lifecycle from onboarding, confirmation, appraisal, promotion, transfer, retirement, and exit offboarding, fully responsive on mobile, desktop, and tablet.',
+    seriesCode: 'ZTA Software · SAVOR ONE',
+    keywords: 'savor one hrms hire to retire onboarding confirmation appraisal promotion transfer retirement exit offboarding people process performance dpdp',
+    icon: 'work',
+    badge: 'People · Process · Performance',
+    specsLine: 'Full Lifecycle · Mobile/Desktop/Tablet · DPDP',
+    aiPrompt: 'Explain SAVOR ONE HRMS hire-to-retire lifecycle as a unified platform of people process and performance',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-canteen-management',
+    category: 'software',
+    title: 'Canteen Management & Cashless POS',
+    description:
+      'Cashless subsidized meal entitlements, shift-wise menu quotas, biometric/face canteen POS verification, and contractor dining reconciliation tied to smart cards.',
+    seriesCode: 'ZTA Software · Canteen',
+    keywords: 'canteen meal management cashless subsidized entitlement shift menu quota pos contractor dining dpdp',
+    icon: 'restaurant',
+    specsLine: 'Cashless POS · Shift Quotas · Contractor Reconciliation',
+    aiPrompt: 'Explain SAVIOR Canteen Management cashless meal POS and shift quota tracking',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-access-control',
+    category: 'software',
+    title: 'Access Control — Doors, Turnstiles & Boom Barriers',
+    description:
+      'Zone-level door, turnstile, and boom-barrier access control with face readers, smart card, anti-passback, and visitor host sign-off across all units.',
+    seriesCode: 'ZTA Software · Access',
+    keywords: 'access control door turnstile boom barrier face reader smart card anti-passback zone visitor dpdp',
+    icon: 'door_front',
+    specsLine: 'Face + Smart Card Zones · Anti-Passback · Host Sign-off',
+    aiPrompt: 'Explain SAVIOR Access Control for doors turnstiles and boom barriers with anti-passback',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-building-management',
+    category: 'software',
+    title: 'Building Management System (BMS)',
+    description:
+      'Centralized building systems oversight integrating access, attendance, canteen, and visitor telemetry under one Zero-Trust dashboard for multi-site campuses.',
+    seriesCode: 'ZTA Software · BMS',
+    keywords: 'building management bms system access attendance canteen visitor telemetry dashboard multi-site campus dpdp',
+    icon: 'apartment',
+    specsLine: 'Unified ZTA Dashboard · Multi-Site Campuses · DPDP',
+    aiPrompt: 'Explain SAVIOR Building Management System BMS integrated dashboard',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-school-management',
+    category: 'software',
+    title: 'School & Campus Management',
+    description:
+      'Student, faculty, and staff attendance with face readers, visitor management, campus access zones, and automated timetable/roster sync across school campuses.',
+    seriesCode: 'ZTA Software · School',
+    keywords: 'school campus management student faculty staff attendance face readers timetable roster visitor zones dpdp',
+    icon: 'school',
+    specsLine: 'Student + Faculty Attendance · Campus Zones · Timetable Sync',
+    aiPrompt: 'Explain SAVIOR School Management student faculty attendance and campus access',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-fleet-management',
+    category: 'software',
+    title: 'Fleet Management & Driver Attendance',
+    description:
+      'Vehicle and driver attendance tracking with RFID/face boarding verification, geofenced route compliance, trip logs, and fleet utilization dashboards for transport and logistics.',
+    seriesCode: 'ZTA Software · Fleet',
+    keywords: 'fleet management vehicle driver attendance rfid face boarding geofence route trip transport logistics student bus dpdp',
+    icon: 'directions_bus',
+    specsLine: 'RFID/Face Boarding · Geofenced Routes · Trip Logs',
+    aiPrompt: 'Explain SAVIOR Fleet Management driver attendance and geofenced route compliance',
+    actionLabel: 'Ask AI Architecture',
+  },
+  {
+    id: 'cat-field-attendance',
+    category: 'ai',
+    title: 'Field Employee Attendance — Zero-Fence GPS',
+    description:
+      'Zero-fence GPS geofenced attendance for employees moving in the field—cryptographic GPS attestation, mock-GPS rejection, live timelines, and auto punch-in/out via SAVIOR Copilot mobile.',
+    seriesCode: 'AI · Field GPS',
+    keywords: 'field employee attendance gps geofence zero fence mock gps attestation copilot mobile punch dpdp',
+    icon: 'my_location',
+    iconAccent: true,
+    specsLine: 'Zero-Fence GPS · Mock-GPS Rejection · Copilot Mobile',
+    aiPrompt: 'Explain SAVIOR Field Employee Attendance zero fence GPS geofencing with mock GPS rejection',
+    actionLabel: 'Ask AI Demo',
   },
 ];
 

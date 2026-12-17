@@ -735,6 +735,69 @@ const db = new DatabaseSync(dbPath);
   db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v2', '1')`).run();
 })();
 
+(function seedCopilotPurchaseQasV3() {
+  const alreadySeeded = db
+    .prepare(`SELECT value FROM app_meta WHERE key = 'copilot_qas_seeded_v3'`)
+    .get() as { value: string } | undefined;
+  if (alreadySeeded) return;
+
+  const now = new Date().toISOString();
+  const insertStmt = db.prepare(
+    `INSERT OR IGNORE INTO copilot_qas (
+       id, question, answer, keywords, category, mode, sort_order, is_active, created_by, created_at, updated_at
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 'system', ?, ?)`
+  );
+
+  const purchaseQas = [
+    {
+      id: 'qa-savior-purchase-process-08',
+      question: 'How does the general purchase, quotation, and Purchase Order (PO) process work?',
+      answer:
+        'Purchasing SAVIOR hardware and software is a simple 4-step enterprise flow:\n1. Requirement & Sizing: Share your employee count, number of gates/locations, and deployment model (On-Premises or Cloud/SaaS) in this chat or via the CRM Form.\n2. Formal GST Quotation & BOM: STJ Enterprise Sales issues an official proforma/commercial quote with GST breakup and itemized BOM/BOQ.\n3. Purchase Order (PO) & Vendor Onboarding: Issue a PO to STJ Electronics Pvt. Ltd. (New Delhi); we provide OEM authorization, GST/MSME/ISO certificates for vendor empanelment.\n4. Dispatch & Commissioning: Hardware ships pan-India with remote or on-site field engineering setup.',
+      keywords: 'purchase, buy, order, procurement, po, purchase order, quotation, quote, proforma, gst, invoice, vendor, empanelment, bom, boq, tender, oem',
+      category: 'purchase',
+      mode: 'demo',
+      sortOrder: 8,
+    },
+    {
+      id: 'qa-savior-warranty-delivery-09',
+      question: 'What warranty, delivery timeline, and installation support are included on purchase?',
+      answer:
+        'Every new SAVIOR purchase includes manufacturer-direct coverage from STJ Electronics:\n• Hardware Warranty: Standard OEM carry-in/on-site warranty (expandable to 3-year or 5-year comprehensive AMC).\n• Delivery & Dispatch: Ready-stock readers dispatch rapidly across India from our New Delhi HQ and regional hubs.\n• Installation & Training: Guided commissioning of biometric terminals, Time Office/CLMS database setup, and admin training via 50+ STJ service hubs.',
+      keywords: 'warranty, guarantee, delivery, dispatch, shipping, lead time, installation, setup, commissioning, amc renewal, replacement',
+      category: 'purchase',
+      mode: 'recommend',
+      sortOrder: 9,
+    },
+    {
+      id: 'qa-savior-licensing-10',
+      question: 'How are SAVIOR software licenses and On-Premises vs SaaS billed?',
+      answer:
+        'SAVIOR supports both perpetual and subscription commercial models:\n• On-Premises (Perpetual License): One-time software & reader hardware purchase hosted on your SQL Server, Oracle, or PostgreSQL infrastructure, with optional annual AMC.\n• Cloud / SaaS Subscription: Annual or multi-year enterprise subscription by active employee slab & device count.\n• Ask in chat with your employee count and preferred modules (Time Office, CLMS, Payroll, Mobile HRMS, Trusight BI) for a custom sizing recommendation.',
+      keywords: 'license, licence, licensing, billing, subscription, perpetual, saas, on-prem, price, cost, slab, commercial, payment',
+      category: 'purchase',
+      mode: 'demo',
+      sortOrder: 10,
+    },
+  ];
+
+  for (const row of purchaseQas) {
+    insertStmt.run(
+      row.id,
+      row.question,
+      row.answer,
+      row.keywords,
+      row.category,
+      row.mode,
+      row.sortOrder,
+      now,
+      now
+    );
+  }
+
+  db.prepare(`INSERT INTO app_meta (key, value) VALUES ('copilot_qas_seeded_v3', '1')`).run();
+})();
+
 export type AppRole = 'tenantadmin' | 'admin' | 'viewer' | 'visitor';
 export type UserProfileType = 'staff' | 'recruitment' | 'visitor';
 

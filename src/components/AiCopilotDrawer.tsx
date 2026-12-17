@@ -238,7 +238,7 @@ export function AiCopilotDrawer() {
                 type="text"
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
-                placeholder="Ask about FT2xx, Trusight BI, mTLS, or AMC..."
+                placeholder="Ask about purchase, quotes, GST/PO, FT2xx, or AMC..."
                 className="flex-1 rounded-md border border-outline-variant bg-surface-container-low px-3 py-2 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-1 focus:ring-primary"
               />
               <button

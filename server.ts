@@ -1491,14 +1491,61 @@ function buildApiRouter(): Router {
       q.includes('thank') || q.includes('thanks') || q.includes('bye') || q.includes('okay') || q === 'ok'
     ) {
       return {
-        reply: `${greetingPrefix}You're welcome! Let me know anytime if you need help with New Sales, Support / AMC, or any general query about STJ Electronics & SAVIOR.${basketNote}`,
+        reply: `${greetingPrefix}You're welcome! Let me know anytime if you need help with New Sales, General Purchase, Support / AMC, or any query about STJ Electronics & SAVIOR.${basketNote}`,
         relatedQuestions: topSuggestions,
       };
     }
 
+    // Purchase Sub-Intent 1: GST, Payment Terms, Invoice & Billing
+    if (
+      q.includes('gst') || q.includes('invoice') || q.includes('proforma') || q.includes('tax') ||
+      q.includes('payment') || q.includes('neft') || q.includes('rtgs') || q.includes('billing') ||
+      q.includes('credit') || q.includes('tds')
+    ) {
+      return {
+        reply: `${greetingPrefix}STJ Electronics Pvt. Ltd. issues standard GST-compliant Tax Invoices & Proforma Quotations for all enterprise purchases:\n• Payment Modes: Corporate NEFT / RTGS / IMPS or approved PO commercial terms.\n• Tax & Compliance: Complete GST billing with HSN/SAC codes, PAN/MSME/ISO documentation available for buyer vendor onboarding.\n• Click "Send Recommendation to CRM Form" below or call +91 11 6564 6000 to request a formal Proforma Invoice.${basketNote}`,
+        relatedQuestions: topSuggestions,
+      };
+    }
+
+    // Purchase Sub-Intent 2: Purchase Order (PO), Vendor Onboarding, GeM, Tender, BOM/BOQ
+    if (
+      q.includes('purchase order') || /\bpo\b/.test(q) || q.includes('vendor') || q.includes('empanel') ||
+      q.includes('gem') || q.includes('tender') || q.includes('rfp') || q.includes('rfq') ||
+      q.includes('boq') || q.includes('bom') || q.includes('procurement') || q.includes('oem')
+    ) {
+      return {
+        reply: `${greetingPrefix}For Corporate Procurement, Vendor Registration, Tenders, or Purchase Orders (PO):\n• We supply Manufacturer Authorization (MAF), ISO 9000 / ISO 27000 certificates, CRISIL SE1A rating, and itemized BOM/BOQ sheets.\n• POs can be issued directly to STJ Electronics Pvt. Ltd. (X-51, Okhla Industrial Area Phase-2, New Delhi - 110020).\n• Click "Send Recommendation to CRM Form" below or call Enterprise Sales at +91 11 6564 6000 / +91 11 4981 6000.${basketNote}`,
+        relatedQuestions: topSuggestions,
+      };
+    }
+
+    // Purchase Sub-Intent 3: Delivery, Shipping, Dispatch, Lead Time & Installation
+    if (
+      q.includes('delivery') || q.includes('dispatch') || q.includes('shipping') || q.includes('ship') ||
+      q.includes('lead time') || q.includes('timeline') || q.includes('install') || q.includes('commission')
+    ) {
+      return {
+        reply: `${greetingPrefix}Here are our standard Purchase Delivery & Installation timelines:\n• Dispatch: Standard SAVIOR readers ship pan-India from New Delhi HQ and regional hubs upon PO confirmation.\n• Commissioning: Direct STJ field engineers across 50+ regional hubs handle physical turnstile/reader setup, LAN/PoE connectivity, and Time Office / CLMS software deployment.\n• Share your city and device count here or submit the CRM form for exact dispatch scheduling.${basketNote}`,
+        relatedQuestions: topSuggestions,
+      };
+    }
+
+    // Purchase Sub-Intent 4: Warranty, Replacement & AMC Renewal
+    if (
+      q.includes('warranty') || q.includes('guarantee') || q.includes('replace') || q.includes('renewal') ||
+      q.includes('renew')
+    ) {
+      return {
+        reply: `${greetingPrefix}All new SAVIOR hardware purchases include OEM warranty coverage, with optional multi-year Comprehensive & Non-Comprehensive AMC plans:\n• Pan-India Coverage: Direct STJ engineering support across 50+ hubs (4-hour enterprise SLA).\n• Upgrades & Renewals: Submit serial numbers or site count via the "AMC Support Portal" or CRM Form for instant AMC renewal quotes.${basketNote}`,
+        relatedQuestions: topSuggestions,
+      };
+    }
+
+    // Support / AMC Desk
     if (
       q.includes('support') || q.includes('amc') || q.includes('repair') || q.includes('ticket') ||
-      q.includes('not working') || q.includes('offline') || q.includes('warranty') ||
+      q.includes('not working') || q.includes('offline') || q.includes('fault') ||
       q.includes('engineer') || q.includes('service') || q.includes('maintenance') || mode === 'amc'
     ) {
       return {
@@ -1507,13 +1554,24 @@ function buildApiRouter(): Router {
       };
     }
 
+    // Purchase Sub-Intent 5: Demo, Trial, POC
+    if (q.includes('demo') || q.includes('trial') || q.includes('poc') || q.includes('showcase')) {
+      return {
+        reply: `${greetingPrefix}We offer guided live product demos & Proof-of-Concept (POC) walkthroughs covering FT2xx/FT3xx biometric terminals, Time Office, CLMS, Payroll, Mobile HRMS, and Trusight BI:\n• Click "Send Recommendation to CRM Form" below to book a tailored session for your IT & HR teams.\n• Or call +91 11 6564 6000 / +91 11 4981 6000 to schedule directly.${basketNote}`,
+        relatedQuestions: topSuggestions,
+      };
+    }
+
+    // Purchase Sub-Intent 6: General Purchase, Pricing, Bulk Order, Licensing & New Sales
     if (
       q.includes('new sales') || q.includes('sales') || q.includes('price') || q.includes('cost') ||
-      q.includes('quote') || q.includes('quotation') || q.includes('demo') || q.includes('buy') ||
-      q.includes('purchase') || q.includes('proposal') || mode === 'demo'
+      q.includes('rate') || q.includes('budget') || q.includes('quote') || q.includes('quotation') ||
+      q.includes('buy') || q.includes('purchase') || q.includes('order') || q.includes('procure') ||
+      q.includes('discount') || q.includes('bulk') || q.includes('license') || q.includes('licence') ||
+      q.includes('subscription') || q.includes('perpetual') || mode === 'demo'
     ) {
       return {
-        reply: `${greetingPrefix}Our New Sales & Solutions team will help you select the right SAVIOR biometric readers and software suite:\n• Tell me your employee headcount and number of locations/gates (for example: "300 workers across 2 plants") for an instant estimate.\n• Click "Send Recommendation to CRM Form" below to request a formal quotation or live demo.\n• Enterprise Sales Desk: +91 11 6564 6000 / +91 11 4981 6000.${basketNote}`,
+        reply: `${greetingPrefix}Our General Purchase & Enterprise Sales Desk can assist with quotes, bulk hardware pricing, software licensing (On-Premises Perpetual or Cloud SaaS), and PO processing:\n• Instant Sizing Tip: Type your headcount and sites (for example: "250 employees across 2 offices") for an immediate reader & software estimate.\n• Commercial Quote: Click "Send Recommendation to CRM Form" below to receive a formal GST quotation & BOM.\n• Direct Sales & Purchase Desk: +91 11 6564 6000 / +91 11 4981 6000 (Mon–Sat, 9:30 AM – 6:30 PM IST).${basketNote}`,
         relatedQuestions: topSuggestions,
       };
     }
@@ -1537,7 +1595,7 @@ function buildApiRouter(): Router {
         ? `\n\nPopular Topics You Can Ask:\n${topSuggestions.map((s) => `• ${s}`).join('\n')}`
         : '';
       return {
-        reply: `${greetingPrefix}I'd be happy to help with your general query about SAVIOR & STJ Electronics! Ask me about our biometric readers, Time Office, CLMS, Payroll, Mobile HRMS GPS attendance, Zero-Trust security, or office locations.${suggestionBlock}${basketNote}`,
+        reply: `${greetingPrefix}I'd be happy to help with your general query or purchase question about SAVIOR & STJ Electronics! Ask me about biometric readers, pricing & PO process, GST invoices, warranty & delivery, Time Office, CLMS, Payroll, Mobile HRMS GPS attendance, or Zero-Trust security.${suggestionBlock}${basketNote}`,
         relatedQuestions: topSuggestions,
       };
     }
@@ -1547,7 +1605,7 @@ function buildApiRouter(): Router {
       : '';
 
     return {
-      reply: `${greetingPrefix}Thanks for reaching out! Are you enquiring about New Sales, Support / AMC, or another topic regarding "${prompt.trim()}"?${suggestionBlock}\n\nYou can also click "Send Recommendation to CRM Form" below or call +91 11 6564 6000 for immediate assistance.${basketNote}`,
+      reply: `${greetingPrefix}Thanks for reaching out! Are you enquiring about New Sales / Purchase, Support / AMC, or another topic regarding "${prompt.trim()}"?${suggestionBlock}\n\nYou can also click "Send Recommendation to CRM Form" below or call +91 11 6564 6000 for immediate assistance.${basketNote}`,
       relatedQuestions: topSuggestions,
     };
   }
